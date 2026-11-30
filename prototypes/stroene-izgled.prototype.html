@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ПРОТОТИП: как изглежда строенето на колега</title>
+<style>
+  :root { --accent:#3b6cf6; --accent-soft:#eaf0ff; --bg:#eef0f4; --text:#1b2130; --muted:#6b7385; --line:#e3e6ec; --green:#12805c; --red:#c0362c; --orange:#b5650b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { display:flex; gap:40px; justify-content:center; align-items:flex-start; padding:15px 20px; flex-wrap:wrap; }
+  .side { width:300px; order:2; }
+  .phone { order:1; }
+  .badge { display:inline-block; background:#fff4e5; color:var(--orange); border:1px solid #f6d2a2; border-radius:6px; padding:1px 8px; font-size:12px; }
+  .side h1 { font-size:20px; margin:10px 0 6px; }
+  .side p { color:var(--muted); margin:0 0 16px; font-size:14px; }
+  .side h3 { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:18px 0 8px; }
+  .side button { display:block; width:100%; text-align:left; margin-bottom:6px; font:inherit; padding:9px 12px; border-radius:10px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  .side button:hover { border-color:var(--accent); }
+  .side button small { display:block; color:var(--muted); font-size:12px; }
+
+  .phone { width:390px; height:min(800px, calc(100vh - 30px)); background:#fff; border-radius:44px; border:10px solid #1b1d22; box-shadow:0 20px 50px rgba(20,30,60,.18); overflow:hidden; display:flex; flex-direction:column; position:relative; }
+  .status { height:30px; display:flex; justify-content:space-between; align-items:center; padding:0 26px; font-size:13px; font-weight:600; }
+  .top { display:flex; align-items:center; gap:10px; padding:8px 16px 10px; border-bottom:1px solid var(--line); }
+  .ava { width:36px; height:36px; border-radius:50%; display:grid; place-items:center; color:#fff; font-weight:700; font-size:15px; flex:none; }
+  .ava.k { background:linear-gradient(135deg,#3b6cf6,#7b5cf6); }
+  .ava.t { background:linear-gradient(135deg,#f0803c,#e0464e); }
+  .top .name { font-weight:650; }
+  .top .sub { font-size:12px; color:var(--muted); }
+  .top .sub.build { color:var(--accent); }
+  .top .menu { margin-left:auto; font-size:20px; color:var(--muted); cursor:pointer; padding:4px 8px; }
+  .chat { flex:1; overflow-y:auto; padding:14px 12px 8px; display:flex; flex-direction:column; gap:8px; background:#fafbfc; }
+  .row { display:flex; gap:8px; align-items:flex-end; }
+  .row.me { justify-content:flex-end; }
+  .row .ava { width:26px; height:26px; font-size:11px; }
+  .bubble { max-width:78%; padding:9px 12px; border-radius:18px; background:#fff; border:1px solid var(--line); }
+  .row.me .bubble { background:var(--accent); color:#fff; border-color:var(--accent); border-bottom-right-radius:6px; }
+  .row:not(.me) .bubble { border-bottom-left-radius:6px; }
+  .bubble .from { font-size:11px; font-weight:650; color:var(--muted); margin-bottom:2px; }
+  .divider { align-self:center; font-size:12px; color:var(--muted); background:#f0f2f6; padding:3px 10px; border-radius:10px; margin:4px 0; }
+  .typing { display:inline-flex; gap:4px; } .typing i { width:6px; height:6px; border-radius:50%; background:#aab; animation:b 1s infinite; } .typing i:nth-child(2){animation-delay:.15s} .typing i:nth-child(3){animation-delay:.3s}
+  @keyframes b { 0%,60%,100%{opacity:.3} 30%{opacity:1} }
+
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:12px; width:100%; max-width:310px; }
+  .card h4 { margin:0 0 8px; font-size:15px; }
+  .opt { display:flex; justify-content:space-between; align-items:center; border:1px solid var(--line); border-radius:12px; padding:9px 11px; margin-bottom:6px; cursor:pointer; }
+  .opt:hover { border-color:var(--accent); background:var(--accent-soft); }
+  .opt b { font-weight:600; } .opt span { font-size:12px; color:var(--muted); }
+  .opt small { display:block; color:var(--muted); font-size:12px; font-weight:400; }
+  .line { padding:5px 0; border-top:1px solid #f1f2f5; font-size:14px; } .line:first-of-type { border-top:none; }
+  .line .k { font-size:12px; color:var(--muted); display:block; }
+  .tag { display:inline-block; font-size:11px; color:var(--orange); background:#fff4e5; border-radius:6px; padding:0 6px; margin-left:4px; }
+  .plus { color:var(--green); font-size:14px; padding:3px 0; } .minus { color:var(--red); font-size:14px; padding:3px 0; }
+  .note { font-size:13px; color:var(--muted); margin-top:6px; }
+
+  .chips { display:flex; flex-wrap:wrap; gap:6px; padding:8px 12px; border-top:1px solid var(--line); background:#fff; min-height:48px; }
+  .chip { border:1px solid var(--accent); color:var(--accent); background:#fff; border-radius:18px; padding:6px 12px; font:inherit; font-size:14px; cursor:pointer; }
+  .chip.main { background:var(--accent); color:#fff; }
+  .chip.ghost { border-color:var(--line); color:var(--muted); }
+  .input { display:flex; gap:8px; align-items:center; padding:8px 12px 16px; background:#fff; }
+  .input div { flex:1; border:1px solid var(--line); border-radius:20px; padding:8px 14px; color:#a0a6b4; font-size:14px; }
+  .input span { width:36px; height:36px; border-radius:50%; background:var(--accent); color:#fff; display:grid; place-items:center; }
+
+  /* мини панел на колегата */
+  .pnl { background:#f6f7fa; border-radius:12px; padding:8px; display:grid; gap:6px; }
+  .w { background:#fff; border-radius:10px; padding:8px 10px; border:1px solid #eceef2; }
+  .w .t { font-size:12px; color:var(--muted); margin-bottom:4px; }
+  .bar { height:8px; background:#eceef2; border-radius:4px; overflow:hidden; } .bar i { display:block; height:100%; background:var(--accent); border-radius:4px; }
+  .days { display:flex; gap:5px; } .days span { flex:1; text-align:center; font-size:11px; color:var(--muted); } .days span b { display:block; width:18px; height:18px; margin:0 auto 2px; border-radius:50%; background:#eceef2; } .days span b.on { background:var(--accent); }
+  .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:3px; } .cal b { height:16px; border-radius:4px; background:#eceef2; } .cal b.on { background:var(--accent); }
+  .glasses { display:flex; gap:4px; } .glasses b { width:18px; height:24px; border:2px solid #8fb0ff; border-top:none; border-radius:0 0 5px 5px; } .glasses b.on { background:#8fb0ff; }
+  .new-w { outline:2px solid #5fc595; }
+  .btn-w { text-align:center; background:var(--accent); color:#fff; border-radius:10px; padding:7px; font-size:13px; font-weight:600; }
+
+  /* екран с версии */
+  .sheet { position:absolute; inset:0; background:rgba(10,15,30,.35); display:none; align-items:flex-end; }
+  .sheet.on { display:flex; }
+  .sheet .inner { background:#fff; width:100%; border-radius:22px 22px 0 0; padding:18px 18px 26px; }
+  .sheet h4 { margin:0 0 4px; } .sheet p { margin:0 0 12px; font-size:13px; color:var(--muted); }
+  .ver { display:flex; justify-content:space-between; align-items:center; border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:6px; font-size:14px; }
+  .ver.cur { border-color:var(--accent); background:var(--accent-soft); }
+  .ver small { display:block; color:var(--muted); font-size:12px; }
+  .ver button { font:inherit; font-size:13px; border:1px solid var(--accent); color:var(--accent); background:#fff; border-radius:14px; padding:4px 10px; cursor:pointer; }
+  .sheet .close { margin-top:8px; width:100%; font:inherit; padding:9px; border-radius:12px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="side">
+    <span class="badge">ПРОТОТИП, за изхвърляне</span>
+    <h1>Как изглежда строенето на колега</h1>
+    <p>Кликай бутоните в телефона. Всичко е измислено, AI не участва. Строителят се показва като KOLEGA, а горе пише „строи колега“.</p>
+    <h3>Започни от</h3>
+    <button data-s="new">Нов колега<small>„Искам личен треньор“ до готов треньор</small></button>
+    <button data-s="water">Промяна<small>Готов треньор, добави водата</small></button>
+    <button data-s="undo">Отмяна<small>Водата е добавена, вече има запис, върни назад</small></button>
+    <button data-s="pause">Прекъсване<small>По средата питаш нещо друго</small></button>
+    <h3>Подсказка</h3>
+    <p>Горе вдясно в чата с Треньора „⋯“ отваря версиите на колегата.</p>
+  </div>
+
+  <div class="phone">
+    <div class="status"><span>9:41</span><span>●●● ᯤ ▮</span></div>
+    <div class="top">
+      <div class="ava k" id="topAva">K</div>
+      <div><div class="name" id="topName">KOLEGA</div><div class="sub" id="topSub">на линия</div></div>
+      <div class="menu" id="menu" title="Версии">⋯</div>
+    </div>
+    <div class="chat" id="chat"></div>
+    <div class="chips" id="chips"></div>
+    <div class="input"><div>Напиши съобщение…</div><span>↑</span></div>
+
+    <div class="sheet" id="sheet"><div class="inner" id="sheetInner"></div></div>
+  </div>
+</div>
+
+<script>
+/* ===== Състояние ===== */
+let S;
+function fresh() {
+  return { speaker:'kolega', building:false, depth:null, rounds:[], ri:0, ans:{}, by:{}, fixed:[], draft:null,
+           versions:[], active:-1, records:[], pending:null };
+}
+const chat = document.getElementById('chat'), chips = document.getElementById('chips');
+
+/* ===== Въпросите на строителя ===== */
+const ROUNDS = {
+  goal:   { q:'Какво искаш да постигнеш с треньора?', a:['Да отслабна и да избягам 10 км','Да съм по-силен'],
+            self:'Ще приема, че искаш да си в по-добра форма.' },
+  log:    { q:'Какво ще ми казваш след тренировка?', a:['Какво, колко време и как се чувствам','Само какво и колко време'],
+            self:'Ще записвам какво си правил и колко време.' },
+  weight: { q:'Да следим ли и килограмите?', a:['Да, веднъж седмично','Не'], self:'Засега без килограми. Лесно се добавят после.' },
+  often:  { q:'Колко пъти седмично тренираш?', a:['3 пъти','Почти всеки ден'], self:'Ще броя тренировките за седмицата, без норма.' },
+  first:  { q:'Кое искаш да виждаш най-отгоре в панела?', a:['Прогреса към целта','Тренировките тази седмица'], self:'Най-отгоре ще е прогресът към целта.' },
+  extra:  { q:'Още нещо, което искаш треньорът да знае? Например контузии или любими упражнения.', a:['Боли ме коляното понякога','Не, това е'], self:'Няма да добавям нищо повече.' },
+};
+const DEPTH = {
+  detail: { name:'Подробно', time:'около 15 мин', rounds:['goal','log','weight','often','first','extra'], note:'Питам, докато се съгласим за всичко.' },
+  mid:    { name:'Средно', time:'около 5 мин', rounds:['goal','log','weight','first'], note:'До 4–5 рунда въпроси.' },
+  short:  { name:'Кратко', time:'около 2 мин', rounds:['goal','log'], note:'1–2 рунда въпроси.' },
+  self:   { name:'Ти реши', time:'под 1 мин', rounds:[], note:'Не питам. Решавам от това, което вече знам за теб.' },
+};
+
+/* ===== Помощни за чата ===== */
+const NAMES = { kolega:'KOLEGA', trener:'Треньор' };
+function header() {
+  const t = S.speaker === 'trener';
+  document.getElementById('topAva').className = 'ava ' + (t ? 't' : 'k');
+  document.getElementById('topAva').textContent = t ? 'Т' : 'K';
+  document.getElementById('topName').textContent = t ? 'Треньор' : 'KOLEGA';
+  const sub = document.getElementById('topSub');
+  sub.textContent = S.building ? 'строи колега' : (t ? 'твоят колега за тренировки' : 'на линия');
+  sub.className = 'sub' + (S.building ? ' build' : '');
+  document.getElementById('menu').style.visibility = S.versions.length ? 'visible' : 'hidden';
+}
+function scroll() { chat.scrollTop = chat.scrollHeight; }
+function me(text) { chat.insertAdjacentHTML('beforeend', `<div class="row me"><div class="bubble">${text}</div></div>`); scroll(); }
+function bot(html, opts={}) {
+  const who = opts.who || S.speaker;
+  const ava = who==='trener' ? '<div class="ava t">Т</div>' : '<div class="ava k">K</div>';
+  chat.insertAdjacentHTML('beforeend', `<div class="row">${ava}<div class="bubble">${opts.from ? `<div class="from">${opts.from}</div>` : ''}${html}</div></div>`); scroll();
+}
+function card(html) {
+  const el = document.createElement('div'); el.className = 'row';
+  el.innerHTML = `<div class="ava k" style="visibility:hidden">K</div><div class="card">${html}</div>`;
+  chat.appendChild(el); scroll(); return el;
+}
+function divider(t) { chat.insertAdjacentHTML('beforeend', `<div class="divider">${t}</div>`); scroll(); }
+function typing(ms, then) {
+  chips.innerHTML = '';
+  const el = document.createElement('div'); el.className = 'row';
+  el.innerHTML = `<div class="ava k">K</div><div class="bubble"><span class="typing"><i></i><i></i><i></i></span></div>`;
+  chat.appendChild(el); scroll();
+  setTimeout(() => { el.remove(); then(); }, ms);
+}
+function choices(list) {
+  chips.innerHTML = '';
+  list.forEach(c => {
+    const b = document.createElement('button'); b.className = 'chip ' + (c.cls || ''); b.textContent = c.label;
+    b.onclick = () => { chips.innerHTML = ''; c.go(); header(); };
+    chips.appendChild(b);
+  });
+  header();
+}
+
+/* ===== Мини панел на Треньора ===== */
+function panelHtml(sp, hl) {
+  const w = [];
+  const water = sp.water ? `<div class="w ${hl==='water'?'new-w':''}"><div class="t">Вода днес · цел ${sp.water} чаши</div><div class="glasses">${Array.from({length:sp.water},(_,i)=>`<b class="${i<S.records.filter(r=>r.t==='вода'&&r.v<=S.active+1).length*2?'on':''}"></b>`).join('')}</div></div>` : '';
+  const goal = sp.goal ? `<div class="w"><div class="t">Към целта: ${sp.goal}</div><div class="bar"><i style="width:30%"></i></div><div class="t" style="margin:4px 0 0">3 от 10 км</div></div>` : '';
+  const week = sp.calendar
+    ? `<div class="w ${hl==='cal'?'new-w':''}"><div class="t">Тренировки този месец</div><div class="cal">${Array.from({length:28},(_,i)=>`<b class="${[1,3,5,8,10,12,15].includes(i)?'on':''}"></b>`).join('')}</div></div>`
+    : `<div class="w"><div class="t">Тази седмица · ${sp.often ? 'цел ' + sp.often : 'без норма'}</div><div class="days">${['П','В','С','Ч','П','С','Н'].map((d,i)=>`<span><b class="${[0,2].includes(i)?'on':''}"></b>${d}</span>`).join('')}</div></div>`;
+  const weight = sp.weight ? `<div class="w"><div class="t">Тегло</div><svg width="100%" height="34" viewBox="0 0 200 34"><polyline fill="none" stroke="#3b6cf6" stroke-width="2.5" points="0,8 40,12 80,11 120,18 160,22 200,26"/></svg></div>` : '';
+  if (sp.first === 'week') w.push(week, goal); else w.push(goal, week);
+  w.push(water, weight, `<div class="btn-w">+ Запиши тренировка</div>`);
+  return `<div class="pnl">${w.join('')}</div>`;
+}
+
+/* ===== Спецификацията от отговорите ===== */
+function buildSpec() {
+  const a = S.ans, by = S.by;
+  return {
+    purpose: a.goal === 'Да съм по-силен' ? 'да ме направи по-силен' : a.goal ? 'да отслабна и да съм във форма' : 'да съм в по-добра форма',
+    goal: a.goal === 'Да отслабна и да избягам 10 км' ? 'да избягам 10 км' : null,
+    fields: a.log === 'Какво, колко време и как се чувствам' ? ['какво','колко време','как се чувстваш'] : ['какво','колко време'],
+    weight: a.weight === 'Да, веднъж седмично',
+    often: a.often === '3 пъти' ? '3 пъти' : a.often ? '5 пъти' : null,
+    first: a.first === 'Тренировките тази седмица' ? 'week' : 'goal',
+    knee: a.extra === 'Боли ме коляното понякога',
+    calendar: false, water: 0,
+  };
+}
+const own = k => S.by[k] === 'self' || !(k in S.by) ? '<span class="tag">предложено от строителя</span>' : '';
+
+function summaryCard(sp) {
+  return card(`<h4>Колега: Треньор ${own('name')}</h4>
+    <div class="line"><span class="k">Защо съществува</span>${sp.purpose} ${own('goal')}</div>
+    <div class="line"><span class="k">След всяка тренировка записва</span>${sp.fields.join(', ')} ${own('log')}</div>
+    ${sp.weight ? `<div class="line"><span class="k">Още записва</span>тегло, веднъж седмично</div>` : `<div class="line"><span class="k">Тегло</span>не се следи ${own('weight')}</div>`}
+    ${sp.goal ? `<div class="line"><span class="k">Първа цел</span>${sp.goal}</div>` : ''}
+    ${sp.knee ? `<div class="line"><span class="k">Знае за теб</span>понякога те боли коляното</div>` : ''}
+    <div class="line"><span class="k">Панелът</span>${sp.first==='week' ? 'тренировките най-отгоре, после целта' : 'прогресът към целта най-отгоре'} ${own('first')}</div>
+    ${S.fixed.length ? `<div class="note">Поправено от теб: ${S.fixed.join(', ')}</div>` : ''}`);
+}
+
+/* ===== Потоци ===== */
+function start() {
+  S = fresh(); chat.innerHTML = ''; header();
+  bot('Здравей! С какво да помогна днес?');
+  choices([{ label:'Искам личен треньор', go: askTrainer }]);
+}
+function askTrainer() {
+  me('Искам личен треньор');
+  if (S.draft) {
+    bot('Имаме започнат треньор от преди малко. Спряхме на въпрос ' + (S.draft.ri+1) + '. Да продължим ли оттам?');
+    return choices([{ label:'Да, продължаваме', cls:'main', go: resume }, { label:'Започни отначало', go: () => { S.draft=null; me('Започни отначало'); depthAsk(); } }]);
+  }
+  bot('Още нямаш колега за тренировки. Да ти направя ли такъв?');
+  choices([{ label:'Да', cls:'main', go: () => { me('Да'); depthAsk(); } }, { label:'Не сега', go: () => { me('Не сега'); bot('Добре. Ако решиш, само кажи.'); choices([{label:'Искам личен треньор', go:askTrainer}]); } }]);
+}
+function depthAsk() {
+  S.building = true; header();
+  divider('Строене на нов колега');
+  bot('Супер, да го направим заедно. Колко подробно да те питам?');
+  const el = card(`<h4>Колко подробно?</h4>${Object.entries(DEPTH).map(([k,d]) =>
+    `<div class="opt" data-k="${k}"><b>${d.name}<small>${d.note}</small></b><span>${d.time}</span></div>`).join('')}`);
+  chips.innerHTML = '';
+  el.querySelectorAll('.opt').forEach(o => o.onclick = () => {
+    if (S.depth) return; S.depth = o.dataset.k; me(DEPTH[S.depth].name);
+    S.rounds = DEPTH[S.depth].rounds.slice(); S.ri = 0; nextRound();
+  });
+}
+function nextRound() {
+  if (S.ri >= S.rounds.length) return toSummary();
+  const k = S.rounds[S.ri], r = ROUNDS[k];
+  const n = S.depth==='detail' ? `Въпрос ${S.ri+1}` : `Въпрос ${S.ri+1} от ${S.rounds.length}`;
+  typing(500, () => {
+    bot(r.q, { from:n });
+    choices([
+      ...r.a.map(x => ({ label:x, go: () => { me(x); S.ans[k]=x; S.by[k]='user'; S.ri++; nextRound(); } })),
+      { label:'Ти реши', cls:'ghost', go: () => { me('Ти реши'); S.by[k]='self'; bot(r.self); S.ri++; nextRound(); } },
+      { label:'Какво е времето утре?', cls:'ghost', go: offTopic },
+    ]);
+  });
+}
+function offTopic() {
+  me('Какво е времето утре?');
+  S.draft = { ri:S.ri }; S.building = false; header();
+  divider('Строенето е запазено като чернова');
+  bot('Нямам прогноза за времето, но ако искаш, ще ти припомня по-късно да погледнеш.');
+  choices([{ label:'Искам личен треньор', go: askTrainer }]);
+}
+function resume() {
+  me('Да, продължаваме'); S.ri = S.draft.ri; S.draft = null; S.building = true; header();
+  divider('Строене на нов колега');
+  nextRound();
+}
+function toSummary() {
+  if (S.depth==='self') { bot('Взех предвид каквото знам за теб досега.'); }
+  typing(700, () => {
+    S.pending = buildSpec();
+    bot('Ето какъв ще е треньорът ти. Вярно ли е?');
+    summaryCard(S.pending);
+    choices([{ label:'Да, точно така', cls:'main', go: () => { me('Да, точно така'); preview('new'); } },
+             { label:'Поправи нещо', go: fixSummary }]);
+  });
+}
+function fixSummary() {
+  me('Без „как се чувствам“. Не искам да го пиша всеки път.');
+  S.pending.fields = S.pending.fields.filter(f => f!=='как се чувстваш'); S.fixed.push('махнато „как се чувстваш“');
+  typing(500, () => {
+    bot('Махнах го. Ето отново:'); summaryCard(S.pending);
+    choices([{ label:'Да, точно така', cls:'main', go: () => { me('Да, точно така'); preview('new'); } }]);
+  });
+}
+function preview(kind, hl) {
+  divider('Генерирам панела…');
+  typing(1300, () => {
+    bot('Така ще изглежда панелът на Треньора. Още не е включен, може да го поправиш.');
+    card(`<h4>Преглед на панела</h4>${panelHtml(S.pending, hl)}`);
+    choices([{ label:'Изглежда добре', cls:'main', go: () => { me('Изглежда добре'); finish(kind); } },
+             ...(S.pending.calendar ? [] : [{ label:'Тренировките да са календар', go: () => { me('Искам тренировките да са календар за месеца.'); S.pending.calendar = true; preview(kind, 'cal'); } }])]);
+  });
+}
+function finish(kind) {
+  S.versions = S.versions.slice(0, S.active+1);
+  S.versions.push({ spec: JSON.parse(JSON.stringify(S.pending)), note: kind==='new' ? 'Създаден' : 'Добавена вода', when: kind==='new' ? 'днес, 18:02' : 'днес, 18:15' });
+  S.active = S.versions.length - 1;
+  S.building = false; S.speaker = 'kolega'; header();
+  divider(kind==='new' ? 'Колегата е създаден' : 'Колегата е променен');
+  if (kind==='new') {
+    bot('Готово! Треньорът е в списъка с колеги. Кажи му какво си тренирал днес.');
+    card(`<div style="display:flex;gap:10px;align-items:center"><div class="ava t">Т</div><div><b>Треньор</b><div class="note" style="margin:0">нов колега</div></div></div>`);
+  } else {
+    bot('Готово, Треньорът вече следи и водата. Ако не ти хареса, кажи „върни както беше“.');
+  }
+  afterReady();
+}
+function afterReady() {
+  const list = [];
+  if (!spec().water) list.push({ label:'Добави проследяване на водата', go: addWater });
+  else list.push({ label:'Пих 2 чаши вода', go: logWater });
+  if (S.active > 0) list.push({ label:'Върни както беше', go: undoAsk });
+  if (S.active < S.versions.length-1) list.push({ label:'Върни пак водата', go: redo });
+  list.push({ label:'Отначало', cls:'ghost', go: start });
+  choices(list);
+}
+const spec = () => S.versions[S.active].spec;
+
+function addWater() {
+  me('Добави проследяване на водата');
+  S.speaker = 'kolega'; S.building = true; header();
+  divider('Промяна на колега: Треньор');
+  typing(500, () => {
+    bot('Колко чаши вода искаш да пиеш на ден?', { from:'Въпрос 1 от 1' });
+    const pick = n => { S.pending = JSON.parse(JSON.stringify(spec())); S.pending.water = n; S.pending.calendar = spec().calendar; diff(n); };
+    choices([{ label:'8 чаши', go: () => { me('8 чаши'); pick(8); } },
+             { label:'Ти реши', cls:'ghost', go: () => { me('Ти реши'); bot('За активен човек обикновено са 8 чаши.'); pick(8); } }]);
+  });
+}
+function diff(n) {
+  typing(500, () => {
+    bot('Ето какво се променя:');
+    card(`<h4>Промяна в Треньора</h4><div class="plus">+ записва вода: дата и чаши</div><div class="plus">+ в панела: чаши вода днес, цел ${n}</div><div class="note">Нищо не се маха. Старите тренировки остават както са.</div>`);
+    choices([{ label:'Потвърди', cls:'main', go: () => { me('Потвърди'); preview('change','water'); } },
+             { label:'Откажи', go: () => { me('Откажи'); S.building=false; header(); bot('Добре, Треньорът остава както беше.'); afterReady(); } }]);
+  });
+}
+function logWater() {
+  me('Пих 2 чаши вода');
+  S.speaker = 'trener'; header();
+  S.records.push({ t:'вода', v:S.active+1 });
+  bot('Записах 2 чаши. Остават 6 до целта ти днес.', { who:'trener' });
+  card(`<h4>Панелът сега</h4>${panelHtml(spec())}`);
+  afterReady();
+}
+function undoAsk() {
+  me('Върни както беше');
+  const n = S.records.filter(r => r.v === S.active+1).length;
+  bot('Ще върна Треньора както беше преди водата. Сигурен ли си?', { who:S.speaker });
+  card(`<h4>Отмяна</h4><div class="minus">− записва вода</div><div class="minus">− в панела: чаши вода днес</div>
+        <div class="note">${n ? n + ' запис за вода ще се скрие. Не се трие и се връща, ако върнеш водата.' : 'Няма записи за вода, нищо не се скрива.'}</div>`);
+  choices([{ label:'Върни', cls:'main', go: () => { me('Върни'); S.active--; bot('Върнах го. Ако размислиш, кажи „върни пак водата“.', { who:S.speaker }); card(`<h4>Панелът сега</h4>${panelHtml(spec())}`); afterReady(); } },
+           { label:'Остави', go: () => { me('Остави'); bot('Добре, нищо не променям.', { who:S.speaker }); afterReady(); } }]);
+}
+function redo() {
+  me('Върни пак водата'); S.active++;
+  bot('Върнах водата. Записът от днес пак се вижда.', { who:S.speaker });
+  card(`<h4>Панелът сега</h4>${panelHtml(spec())}`);
+  afterReady();
+}
+
+/* ===== Екран с версии ===== */
+document.getElementById('menu').onclick = openVersions;
+function openVersions() {
+  const sh = document.getElementById('sheet');
+  document.getElementById('sheetInner').innerHTML = `<h4>Версии на Треньора</h4><p>Всяка промяна от строителя прави нова версия. Връщането иска потвърждение.</p>
+    ${S.versions.map((v,i) => `<div class="ver ${i===S.active?'cur':''}"><div>Версия ${i+1}: ${v.note}<small>${v.when}${i===S.active?' · сега':''}</small></div>${i===S.active?'':`<button data-i="${i}">Върни тази</button>`}</div>`).reverse().join('')}
+    <button class="close">Затвори</button>`;
+  sh.classList.add('on');
+  sh.querySelector('.close').onclick = () => sh.classList.remove('on');
+  sh.querySelectorAll('.ver button').forEach(b => b.onclick = () => {
+    sh.classList.remove('on'); const i = +b.dataset.i;
+    if (i < S.active) { undoAsk(); } else { redo(); }
+  });
+}
+
+/* ===== Стартови точки ===== */
+function fastTrainer() {
+  S = fresh(); chat.innerHTML = '';
+  S.ans = { goal:'Да отслабна и да избягам 10 км', log:'Само какво и колко време', first:'Прогреса към целта' };
+  S.by = { goal:'user', log:'user', first:'user', name:'self' };
+  S.versions = [{ spec: buildSpec(), note:'Създаден', when:'вчера, 20:10' }]; S.active = 0;
+}
+const STARTS = {
+  new: start,
+  water: () => { fastTrainer(); S.speaker='trener'; header(); divider('Вчера създаде Треньора'); bot('Здрасти! Как мина тренировката днес?', { who:'trener' }); afterReady(); },
+  undo: () => {
+    fastTrainer(); S.versions[0].when = 'вчера, 20:10';
+    const s2 = JSON.parse(JSON.stringify(S.versions[0].spec)); s2.water = 8;
+    S.versions.push({ spec:s2, note:'Добавена вода', when:'днес, 18:15' }); S.active = 1;
+    S.records.push({ t:'вода', v:2 }); S.speaker='trener'; header();
+    divider('Днес добави водата и записа 2 чаши');
+    bot('Записах 2 чаши. Остават 6 до целта ти днес.', { who:'trener' });
+    card(`<h4>Панелът сега</h4>${panelHtml(spec())}`);
+    afterReady();
+  },
+  pause: () => { start(); },
+};
+document.querySelectorAll('.side button').forEach(b => b.onclick = () => STARTS[b.dataset.s]());
+start();
+</script>
+</body>
+</html>
