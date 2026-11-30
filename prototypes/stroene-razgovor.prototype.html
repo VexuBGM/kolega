@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ПРОТОТИП: разговорът за строене на колега</title>
+<style>
+  :root { --accent:#2f6fde; --bg:#f6f7f9; --card:#fff; --line:#e2e5ea; --muted:#667085; --text:#1d2330; --warn:#b54708; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:20px 28px 8px; }
+  header h1 { margin:0 0 4px; font-size:20px; }
+  header p { margin:0; color:var(--muted); max-width:900px; }
+  .badge { display:inline-block; background:#fff4e5; color:var(--warn); border:1px solid #fbd9a5; border-radius:6px; padding:1px 8px; font-size:12px; margin-right:8px; vertical-align:2px; }
+  main { display:grid; grid-template-columns: minmax(340px, 1.1fr) minmax(300px, 1fr); gap:20px; padding:16px 28px 40px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 10px; }
+  .chat { height:520px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding-right:4px; }
+  .msg { max-width:88%; padding:8px 12px; border-radius:12px; background:#f0f2f5; white-space:pre-wrap; }
+  .msg .who { font-size:12px; font-weight:600; color:var(--muted); display:block; margin-bottom:2px; }
+  .msg.user { align-self:flex-end; background:var(--accent); color:#fff; }
+  .msg.user .who { color:#dbe6ff; }
+  .msg.builder { background:#eef4ff; border:1px solid #d3e1fb; }
+  .msg.system { align-self:center; background:none; color:var(--muted); font-size:13px; font-style:italic; }
+  .msg.new { outline:2px solid #ffd666; }
+  .card { margin-top:8px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; color:var(--text); }
+  .card h4 { margin:0 0 6px; font-size:14px; }
+  .card ul { margin:4px 0; padding-left:18px; }
+  .card .own { color:var(--warn); font-size:12px; }
+  .card .plus { color:#067647; } .card .minus { color:#b42318; }
+  .panel-mock { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px; }
+  .panel-mock div { border:1px dashed #b9c2d0; border-radius:8px; padding:8px; font-size:13px; text-align:center; color:var(--muted); }
+  .buttons { display:flex; flex-wrap:wrap; gap:8px; }
+  button { font:inherit; font-size:14px; border:1px solid var(--line); background:#fff; border-radius:8px; padding:6px 12px; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); color:var(--accent); }
+  button:disabled { opacity:.35; cursor:not-allowed; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .state dl { display:grid; grid-template-columns: 140px 1fr; gap:6px 10px; margin:0; }
+  .state dt { color:var(--muted); font-size:13px; }
+  .state dd { margin:0; }
+  .changed { background:#fffbe6; border-radius:4px; padding:0 4px; }
+  .ver { font-size:13px; padding:2px 0; } .ver.active { font-weight:600; }
+  .rec { font-size:13px; } .rec.hidden { color:var(--muted); text-decoration:line-through; }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .tabs button.on { background:var(--text); color:#fff; border-color:var(--text); }
+  .scenario p { margin:0 0 10px; color:var(--muted); }
+  .steps { display:flex; flex-direction:column; gap:6px; }
+  .steps button { text-align:left; }
+  .steps button.done { color:var(--muted); text-decoration:line-through; }
+  .questions ol { margin:0; padding-left:20px; }
+  .questions li { margin-bottom:8px; }
+  .questions .prop { color:var(--muted); font-size:14px; display:block; }
+  .full { grid-column: 1 / -1; }
+  @media (max-width:860px){ main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="badge">ПРОТОТИП, за изхвърляне</span>Разговорът за строене на колега</h1>
+  <p>Въпрос: как изглежда разговорът от „искам личен треньор“ до готов колега и после промяната му („добави проследяване на водата“)? Какво пита строителят, какво предлага сам, как потребителят вижда и потвърждава резултата и как се отменя промяна? Всичко е измислено и стои само в паметта на страницата. Отговорите на AI са готови текстове.</p>
+</header>
+
+<main>
+  <section class="questions full">
+    <h2>Какво предлагам (реагирай на това)</h2>
+    <ol>
+      <li><b>Колко пита строителят.</b> Най-много 3 въпроса за нов колега и 1 за промяна. Останалото предлага сам и го отбелязва като „предложено от строителя“.<span class="prop">На всеки въпрос има бутон „Ти реши“.</span></li>
+      <li><b>Как вижда резултата.</b> Първо резюме с прости думи (не самата спецификация). После, след генерирането на кода, преглед на панела. Колегата се включва само след „Изглежда добре“.<span class="prop">Две потвърждения: за смисъла и за вида.</span></li>
+      <li><b>Как вижда промяна.</b> Само разликата: какво се добавя и какво се маха, със зелено и червено.</li>
+      <li><b>Махане на поле.</b> Строителят казва колко стари записа имат стойност и че стойностите остават в историята. Потребителят потвърждава.</li>
+      <li><b>Отмяна.</b> С думи в чата („върни както беше“) или от списъка с версии в настройките на колегата. Отмяната иска потвърждение. Записите, направени с отменената версия, не се трият, а се скриват и се връщат, ако версията се върне.</li>
+      <li><b>Прекъсване.</b> Въпрос извън темата връща разговора на KOLEGA, а строенето остава чернова. KOLEGA пита за черновата, когато потребителят пак спомене темата.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Чат</h2>
+    <div class="chat" id="chat"></div>
+  </section>
+
+  <section class="state">
+    <h2>Какво е състоянието сега</h2>
+    <div id="state"></div>
+  </section>
+
+  <section>
+    <h2>Свободна игра: какво пише потребителят</h2>
+    <div class="buttons" id="free"></div>
+    <p style="color:var(--muted);font-size:13px;margin:10px 0 0">Сивите бутони не са позволени в момента.</p>
+    <div style="margin-top:10px"><button id="reset">Започни отначало</button></div>
+  </section>
+
+  <section class="scenario">
+    <h2>Сценарии стъпка по стъпка</h2>
+    <div class="tabs" id="tabs"></div>
+    <div id="scenario"></div>
+  </section>
+</main>
+
+<script>
+/* ===== Логиката (чиста, без DOM): reducer (state, action) => state ===== */
+const Builder = (() => {
+  const QUESTIONS = [
+    { key:'goal',  q:'Какво искаш да постигнеш с треньора?', a:'Да отслабна и да избягам 10 км.',
+      def:'Предлагам общо: „да съм в по-добра форма“.' },
+    { key:'log',   q:'Какво ще ми казваш след тренировка?', a:'Какво съм правил, колко време и как се чувствам.',
+      def:'Предлагам да записвам вида, продължителността и дата.' },
+    { key:'weight',q:'Искаш ли да следим и килограмите?', a:'Да, веднъж седмично.',
+      def:'Предлагам без килограми засега. Лесно се добавят по-късно.' },
+  ];
+
+  const initial = () => ({
+    chat: [{ who:'kolega', text:'Здравей! Аз съм KOLEGA. С какво да помогна?' }],
+    speaker: 'kolega',
+    build: null,          // { kind:'new'|'change'|'remove', step, answers, own:[], pending }
+    draft: null,          // прекъснато строене
+    offer: null,          // KOLEGA предлага строене и чака „да“
+    undoAsk: null,        // чака потвърждение за отмяна
+    module: null,         // { name, versions:[spec], active }
+    records: [],          // { type, text, version }
+    changed: [],
+  });
+
+  const say = (s, who, text, card) => { s.chat.push({ who, text, card }); };
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const spec = (s) => s.module && s.module.versions[s.module.active];
+
+  function specFromAnswers(b) {
+    const a = b.answers, own = [];
+    const sp = { name:'Треньор', purposes:[], types:[], panel:[], goals:[] };
+    own.push('името „Треньор“');
+    if (a.goal === 'user') { sp.purposes.push('да ми помага да отслабна и да съм във форма'); sp.goals.push('да избягам 10 км'); }
+    else { sp.purposes.push('да съм в по-добра форма'); own.push('предназначението'); }
+    if (a.log === 'user') sp.types.push({ name:'тренировка', fields:['дата','вид','минути','усещане'] });
+    else { sp.types.push({ name:'тренировка', fields:['дата','вид','минути'] }); own.push('полетата на тренировката'); }
+    if (a.weight === 'user') sp.types.push({ name:'тегло', fields:['дата','кг'] });
+    else own.push('без килограми');
+    sp.panel.push('Тренировки тази седмица');
+    if (sp.goals.length) sp.panel.push('Прогрес към 10 км');
+    if (a.weight === 'user') sp.panel.push('Графика на теглото');
+    sp.panel.push('Бутон „Запиши тренировка“');
+    own.push('подредбата на панела');
+    if (a.log === 'user') { /* потребителят поиска усещане */ }
+    return { sp, own };
+  }
+
+  function summaryCard(sp, own, corrections) {
+    return { kind:'summary', spec: clone(sp), own: clone(own), corrections: corrections || [] };
+  }
+
+  const actions = {
+    ASK_TRAINER: {
+      label: 'Искам личен треньор',
+      legal: s => !s.module && !s.build && !s.offer && !s.undoAsk,
+      run: s => {
+        say(s,'user','Искам личен треньор.');
+        if (s.draft) {
+          say(s,'kolega','Имаме започнат треньор от преди. Да продължим ли оттам?');
+          s.offer = { resume:true };
+        } else {
+          say(s,'kolega','Нямаш колега за тренировки. Да ти направя ли такъв? Ще отнеме няколко въпроса.');
+          s.offer = { resume:false };
+        }
+        s.changed = ['offer'];
+      }
+    },
+    YES: {
+      label: 'Да',
+      legal: s => !!s.offer || !!s.undoAsk,
+      run: s => {
+        say(s,'user','Да.');
+        if (s.undoAsk) return doUndo(s);
+        const o = s.offer; s.offer = null;
+        if (o.resume) {
+          s.build = s.draft; s.draft = null; s.speaker = 'builder';
+          say(s,'system','KOLEGA предава разговора на строителя');
+          say(s,'builder','Продължаваме. ' + currentQuestion(s.build));
+        } else {
+          s.build = { kind:'new', step:0, answers:{}, corrections:[] }; s.speaker = 'builder';
+          say(s,'system','KOLEGA предава разговора на строителя');
+          say(s,'builder','Аз ще направя треньора. Въпрос 1 от 3. ' + QUESTIONS[0].q);
+        }
+        s.changed = ['speaker','build','draft'];
+      }
+    },
+    NO: {
+      label: 'Не',
+      legal: s => !!s.offer || !!s.undoAsk,
+      run: s => {
+        say(s,'user','Не.');
+        if (s.undoAsk) { s.undoAsk = null; say(s, s.speaker, 'Добре, нищо не променям.'); s.changed=[]; return; }
+        s.offer = null; say(s,'kolega','Добре. Ако решиш, само кажи.'); s.changed = ['offer'];
+      }
+    },
+    ANSWER: {
+      label: 'Отговаря на въпроса',
+      legal: s => s.build && (typeof s.build.step === 'number' || s.build.step === 'water'),
+      run: s => answer(s, 'user')
+    },
+    YOU_DECIDE: {
+      label: 'Ти реши',
+      legal: s => s.build && (typeof s.build.step === 'number' || s.build.step === 'water'),
+      run: s => answer(s, 'builder')
+    },
+    ACCEPT: {
+      label: 'Потвърди / Изглежда добре',
+      legal: s => s.build && (s.build.step === 'summary' || s.build.step === 'preview'),
+      run: s => {
+        const b = s.build;
+        if (b.step === 'summary') {
+          say(s,'user','Да, точно така.');
+          say(s,'system','Генерира се кодът на панела в отделен контекст (по-силен модел)');
+          b.step = 'preview';
+          say(s,'builder','Ето как ще изглежда панелът. Може да го пробваш тук. Нищо не е включено още.', { kind:'preview', spec: clone(b.pending) });
+          s.changed = ['build'];
+        } else {
+          say(s,'user','Изглежда добре.');
+          if (!s.module) { s.module = { name:b.pending.name, versions:[], active:-1 }; }
+          s.module.versions = s.module.versions.slice(0, s.module.active + 1);
+          s.module.versions.push(Object.assign(clone(b.pending), { note: b.note }));
+          s.module.active = s.module.versions.length - 1;
+          const v = s.module.active + 1;
+          say(s,'system','Строителят връща на KOLEGA резюме: „' + (b.kind==='new' ? 'Готов е колегата Треньор.' : b.note) + '“');
+          say(s,'kolega', b.kind==='new'
+            ? 'Готово! Треньорът е в списъка с колеги. Кажи му какво си тренирал днес.'
+            : 'Готово, Треньорът вече ' + b.note.toLowerCase() + ' Ако не ти хареса, кажи „върни както беше“.');
+          if (b.kind==='new' && b.pending.goals.length) say(s,'system','Целта „да избягам 10 км“ е записана като данни на модула');
+          s.build = null; s.speaker = 'kolega';
+          s.changed = ['module','build','speaker'];
+          s._lastVersion = v;
+        }
+      }
+    },
+    CORRECT: {
+      label: 'Поправи нещо',
+      legal: s => s.build && (s.build.step === 'summary' || s.build.step === 'preview'),
+      run: s => {
+        const b = s.build;
+        if (b.step === 'summary') {
+          say(s,'user','Без „усещане“, не искам да го пиша всеки път.');
+          b.pending.types[0].fields = b.pending.types[0].fields.filter(f => f !== 'усещане');
+          b.corrections.push('махнато „усещане“');
+          say(s,'builder','Махнах го. Ето отново:', summaryCard(b.pending, b.own, b.corrections));
+        } else {
+          say(s,'user','Искам тренировките да са календар, не списък.');
+          b.pending.panel = b.pending.panel.map(p => p.startsWith('Тренировки') ? 'Календар с тренировките' : p);
+          say(s,'system','Сменя се само описанието на панела в спецификацията и кодът се генерира наново');
+          say(s,'builder','Сменено. Погледни пак:', { kind:'preview', spec: clone(b.pending) });
+        }
+        s.changed = ['build'];
+      }
+    },
+    CANCEL_BUILD: {
+      label: 'Откажи строенето',
+      legal: s => !!s.build,
+      run: s => {
+        say(s,'user','Откажи, не искам.');
+        say(s,'builder', s.build.kind==='new' ? 'Добре, нищо не съм създал.' : 'Добре, Треньорът остава както беше.');
+        say(s,'system','Строителят връща разговора на KOLEGA');
+        s.build = null; s.speaker = 'kolega'; s.changed = ['build','speaker'];
+      }
+    },
+    OFF_TOPIC: {
+      label: 'Какво е времето утре?',
+      legal: s => !s.offer && !s.undoAsk,
+      run: s => {
+        say(s,'user','Какво е времето утре?');
+        if (s.build) {
+          say(s,'system','Строителят връща разговора на KOLEGA. Строенето се пази като чернова');
+          s.draft = s.build; s.build = null; s.speaker = 'kolega';
+        }
+        say(s,'kolega','Нямам прогноза за времето, но мога да ти помогна с друго.');
+        s.changed = ['build','draft','speaker'];
+      }
+    },
+    LOG_RUN: {
+      label: 'Бягах 5 км за 30 минути',
+      legal: s => !!s.module && !s.build && !s.offer && !s.undoAsk,
+      run: s => {
+        say(s,'user','Бягах 5 км за 30 минути.');
+        say(s,'system','KOLEGA предава разговора на Треньора');
+        s.speaker = 'trener';
+        s.records.push({ type:'тренировка', text:'бягане, 30 мин', version: s.module.active + 1 });
+        say(s,'trener','Записах: бягане, 30 минути. Браво!');
+        s.changed = ['records','speaker'];
+      }
+    },
+    ADD_WATER: {
+      label: 'Добави проследяване на водата',
+      legal: s => !!s.module && !s.build && !s.offer && !s.undoAsk && !spec(s).types.some(t => t.name==='вода'),
+      run: s => {
+        say(s,'user','Добави проследяване на водата.');
+        if (s.speaker !== 'trener') say(s,'system','KOLEGA разпознава, че това е сферата на Треньора');
+        say(s,'system','Разговорът минава към строителя за промяна на Треньора');
+        s.speaker = 'builder';
+        s.build = { kind:'change', step:'water', answers:{}, corrections:[] };
+        say(s,'builder','Колко вода искаш да пиеш на ден? (Въпрос 1 от 1)');
+        s.changed = ['build','speaker'];
+      }
+    },
+    REMOVE_FIELD: {
+      label: 'Махни полето „усещане“',
+      legal: s => !!s.module && !s.build && !s.offer && !s.undoAsk && spec(s).types[0].fields.includes('усещане'),
+      run: s => {
+        say(s,'user','Махни полето „усещане“ от тренировките.');
+        s.speaker = 'builder';
+        say(s,'system','Разговорът минава към строителя за промяна на Треньора');
+        const n = s.records.filter(r => r.type==='тренировка' && !hidden(s,r)).length;
+        const p = clone(spec(s)); p.types[0].fields = p.types[0].fields.filter(f => f!=='усещане');
+        s.build = { kind:'remove', step:'summary', pending:p, own:[], corrections:[], note:'Не пита за усещане след тренировка.' };
+        say(s,'builder','Ето промяната:', { kind:'diff', minus:['поле „усещане“ в тренировка'], plus:[],
+          note: n ? n + ' стари тренировки имат „усещане“. Стойностите им остават в историята, но няма да се виждат.' : 'Още няма записани тренировки, затова нищо не се губи.' });
+        s.changed = ['build','speaker'];
+      }
+    },
+    LOG_WATER: {
+      label: 'Пих 2 чаши вода',
+      legal: s => !!s.module && !s.build && !s.offer && !s.undoAsk,
+      run: s => {
+        say(s,'user','Пих 2 чаши вода.');
+        if (spec(s).types.some(t => t.name==='вода')) {
+          s.speaker = 'trener';
+          s.records.push({ type:'вода', text:'2 чаши', version: s.module.active + 1 });
+          say(s,'trener','Записах 2 чаши. Остават 6 до целта ти.');
+        } else {
+          s.speaker = 'trener';
+          say(s,'trener','Още не следя водата. Искаш ли да я добавя?');
+        }
+        s.changed = ['records','speaker'];
+      }
+    },
+    UNDO: {
+      label: 'Върни както беше',
+      legal: s => !!s.module && s.module.active > 0 && !s.build && !s.offer && !s.undoAsk,
+      run: s => {
+        say(s,'user','Върни както беше.');
+        const cur = spec(s), prev = s.module.versions[s.module.active - 1];
+        const lost = s.records.filter(r => r.version === s.module.active + 1 && !hidden(s,r));
+        s.undoAsk = { to: s.module.active - 1 };
+        say(s, s.speaker === 'kolega' ? 'kolega' : s.speaker, 'Ще върна Треньора до версия ' + s.module.active + '. Сигурен ли си?',
+          { kind:'undo', from: cur.note || 'версия ' + (s.module.active+1), to: prev.note || 'първата версия',
+            note: lost.length ? lost.length + ' записа, направени след промяната, ще се скрият. Не се трият и се връщат, ако върнеш промяната.' : 'Няма записи, които да се засегнат.' });
+        s.changed = ['undo'];
+      }
+    },
+    REDO: {
+      label: 'Върни отменената промяна',
+      legal: s => !!s.module && s.module.active < s.module.versions.length - 1 && !s.build && !s.offer && !s.undoAsk,
+      run: s => {
+        say(s,'user','Върни пак водата.');
+        s.module.active += 1;
+        say(s,'kolega','Върнах версия ' + (s.module.active+1) + '. Скритите записи пак се виждат.');
+        s.changed = ['module','records'];
+      }
+    },
+  };
+
+  function currentQuestion(b) {
+    if (typeof b.step === 'number') return 'Въпрос ' + (b.step+1) + ' от 3. ' + QUESTIONS[b.step].q;
+    if (b.step === 'water') return 'Колко вода искаш да пиеш на ден?';
+    return 'Ето докъде бяхме стигнали.';
+  }
+
+  function answer(s, by) {
+    const b = s.build;
+    if (b.step === 'water') {
+      if (by === 'user') say(s,'user','8 чаши.'); else say(s,'user','Ти реши.');
+      const p = clone(spec(s));
+      p.types.push({ name:'вода', fields:['дата','чаши'] });
+      p.panel.splice(p.panel.length-1, 0, 'Чаши вода днес (цел ' + (by==='user' ? '8' : '6–8') + ')');
+      b.pending = p; b.own = by==='user' ? ['къде в панела стои водата'] : ['целта 6–8 чаши','къде в панела стои водата'];
+      b.note = 'Следи и водата.';
+      b.step = 'summary';
+      say(s,'builder','Ето промяната:', { kind:'diff', plus:['тип запис „вода“ (дата, чаши)','в панела: чаши вода днес'], minus:[], own:b.own });
+      s.changed = ['build']; return;
+    }
+    const q = QUESTIONS[b.step];
+    if (by === 'user') { say(s,'user', q.a); b.answers[q.key] = 'user'; }
+    else { say(s,'user','Ти реши.'); b.answers[q.key] = 'builder'; say(s,'builder', q.def); }
+    b.step += 1;
+    if (b.step < QUESTIONS.length) {
+      say(s,'builder','Въпрос ' + (b.step+1) + ' от 3. ' + QUESTIONS[b.step].q);
+    } else {
+      const { sp, own } = specFromAnswers(b);
+      b.pending = sp; b.own = own; b.step = 'summary';
+      say(s,'builder','Това е твоят треньор. Вярно ли е?', summaryCard(sp, own, b.corrections));
+    }
+    s.changed = ['build'];
+  }
+
+  function doUndo(s) {
+    s.module.active = s.undoAsk.to; s.undoAsk = null;
+    say(s,'kolega','Върнах Треньора до версия ' + (s.module.active+1) + '. Ако размислиш, кажи „върни пак водата“.');
+    s.speaker = 'kolega';
+    s.changed = ['module','records'];
+  }
+
+  function hidden(s, r) { return !s.module || r.version > s.module.active + 1; }
+
+  function reduce(state, type) {
+    const s = clone(state);
+    const a = actions[type];
+    if (!a || !a.legal(s)) { say(s,'system','(Това не е позволено сега)'); return s; }
+    a.run(s);
+    return s;
+  }
+
+  return { initial, reduce, actions, legal: (s,t) => actions[t].legal(s), hidden, spec };
+})();
+
+/* ===== Страницата (за изхвърляне) ===== */
+const WHO = { user:'Ти', kolega:'KOLEGA', builder:'Строител (вижда се като KOLEGA)', trener:'Треньор', system:'' };
+const SPEAKER = { kolega:'KOLEGA', builder:'Строителят', trener:'Треньорът' };
+let state = Builder.initial();
+let seen = 1;
+
+function cardHtml(c) {
+  if (!c) return '';
+  if (c.kind === 'summary') {
+    const sp = c.spec;
+    return `<div class="card"><h4>Колега: ${sp.name}</h4>
+      <div><b>Защо:</b> ${sp.purposes.join('; ')}</div>
+      <div><b>Какво записва:</b><ul>${sp.types.map(t=>`<li>${t.name}: ${t.fields.join(', ')}</li>`).join('')}</ul></div>
+      ${sp.goals.length ? `<div><b>Цел:</b> ${sp.goals.join(', ')}</div>` : ''}
+      <div><b>Панелът:</b> ${sp.panel.join(' · ')}</div>
+      <div class="own">Предложено от строителя: ${c.own.join(', ')}</div>
+      ${c.corrections.length ? `<div class="own">Поправено от теб: ${c.corrections.join(', ')}</div>` : ''}</div>`;
+  }
+  if (c.kind === 'preview') return `<div class="card"><h4>Преглед на панела (още не е включен)</h4><div class="panel-mock">${c.spec.panel.map(p=>`<div>${p}</div>`).join('')}</div></div>`;
+  if (c.kind === 'diff') return `<div class="card"><h4>Какво се променя</h4>
+      ${c.plus.map(p=>`<div class="plus">+ ${p}</div>`).join('')}${c.minus.map(p=>`<div class="minus">− ${p}</div>`).join('')}
+      ${c.own && c.own.length ? `<div class="own">Предложено от строителя: ${c.own.join(', ')}</div>` : ''}
+      ${c.note ? `<div style="margin-top:6px">${c.note}</div>` : ''}</div>`;
+  if (c.kind === 'undo') return `<div class="card"><h4>Отмяна</h4><div class="minus">− ${c.from}</div><div class="plus">+ ${c.to}</div><div style="margin-top:6px">${c.note}</div></div>`;
+  return '';
+}
+
+function render() {
+  const chat = document.getElementById('chat');
+  chat.innerHTML = state.chat.map((m,i) => `<div class="msg ${m.who} ${i>=seen?'new':''}">${m.who!=='system'?`<span class="who">${WHO[m.who]}</span>`:''}${m.text}${cardHtml(m.card)}</div>`).join('');
+  chat.scrollTop = chat.scrollHeight;
+  seen = state.chat.length;
+
+  const ch = k => state.changed.includes(k) ? 'changed' : '';
+  const b = state.build;
+  const stepName = !b ? 'няма' :
+    typeof b.step === 'number' ? `${b.kind==='new'?'нов колега':'промяна'}: въпрос ${b.step+1} от 3` :
+    b.step === 'water' ? 'промяна: въпрос 1 от 1' :
+    b.step === 'summary' ? (b.kind==='new' ? 'нов колега: чака потвърждение на резюмето' : 'промяна: чака потвърждение на разликата') :
+    'чака „Изглежда добре“ за панела';
+  const m = state.module;
+  document.getElementById('state').innerHTML = `<dl>
+    <dt>Кой говори</dt><dd class="${ch('speaker')}">${SPEAKER[state.speaker]}</dd>
+    <dt>Строене</dt><dd class="${ch('build')}">${stepName}</dd>
+    <dt>Чернова</dt><dd class="${ch('draft')}">${state.draft ? 'да, спряна на: ' + (typeof state.draft.step==='number' ? 'въпрос ' + (state.draft.step+1) : state.draft.step) : 'няма'}</dd>
+    <dt>Чака отговор</dt><dd class="${ch('offer')} ${ch('undo')}">${state.offer ? 'KOLEGA чака „да“ за строене' : state.undoAsk ? 'потвърждение за отмяна' : 'не'}</dd>
+    <dt>Колега Треньор</dt><dd class="${ch('module')}">${!m ? 'още няма' : m.versions.map((v,i)=>`<div class="ver ${i===m.active?'active':''}">${i===m.active?'▶ ':''}версия ${i+1}: ${v.note || 'създаден'} (${v.types.map(t=>t.name).join(', ')})</div>`).join('')}</dd>
+    <dt>Записи</dt><dd class="${ch('records')}">${state.records.length ? state.records.map(r=>`<div class="rec ${Builder.hidden(state,r)?'hidden':''}">${r.type}: ${r.text} <span style="color:var(--muted)">(версия ${r.version})</span></div>`).join('') : 'няма'}</dd>
+  </dl>`;
+
+  document.querySelectorAll('#free button').forEach(btn => btn.disabled = !Builder.legal(state, btn.dataset.a));
+  renderScenario();
+}
+
+function dispatch(type) { state = Builder.reduce(state, type); render(); }
+
+const free = document.getElementById('free');
+Object.entries(Builder.actions).forEach(([k,a]) => {
+  const btn = document.createElement('button'); btn.textContent = a.label; btn.dataset.a = k;
+  btn.onclick = () => dispatch(k); free.appendChild(btn);
+});
+document.getElementById('reset').onclick = () => { state = Builder.initial(); seen = 1; render(); };
+
+/* Сценарии */
+const SCENARIOS = [
+  { name:'1. Нов треньор', text:'Потребителят отговаря сам на трите въпроса. Гледай: кога KOLEGA пита „да“, кога разговорът минава към строителя и двете потвърждения (резюме, после панел).',
+    steps:['ASK_TRAINER','YES','ANSWER','ANSWER','ANSWER','ACCEPT','ACCEPT'] },
+  { name:'2. „Ти реши“', text:'Потребителят не иска да мисли. Гледай какво предлага строителят сам и как резюмето го отбелязва.',
+    steps:['ASK_TRAINER','YES','YOU_DECIDE','YOU_DECIDE','YOU_DECIDE','ACCEPT','ACCEPT'] },
+  { name:'3. Поправка', text:'Потребителят поправя резюмето и после панела, преди нещо да е включено.',
+    steps:['ASK_TRAINER','YES','ANSWER','ANSWER','ANSWER','CORRECT','ACCEPT','CORRECT','ACCEPT'] },
+  { name:'4. Прекъсване', text:'По средата потребителят пита друго. Строенето става чернова. После казва пак „искам треньор“ и продължава от въпрос 2.',
+    steps:['ASK_TRAINER','YES','ANSWER','OFF_TOPIC','ASK_TRAINER','YES','ANSWER','ANSWER','ACCEPT','ACCEPT'] },
+  { name:'5. Добави вода', text:'Готовият треньор се променя. Строителят пита един въпрос и показва само разликата. Получава се версия 2.',
+    steps:['ASK_TRAINER','YES','YOU_DECIDE','YOU_DECIDE','YOU_DECIDE','ACCEPT','ACCEPT','ADD_WATER','ANSWER','ACCEPT','ACCEPT','LOG_WATER'] },
+  { name:'6. Отмяна с данни', text:'Водата е добавена и вече има записи. Потребителят отменя. Гледай какво става със записите за вода и после ги върни.',
+    steps:['ASK_TRAINER','YES','YOU_DECIDE','YOU_DECIDE','YOU_DECIDE','ACCEPT','ACCEPT','ADD_WATER','ANSWER','ACCEPT','ACCEPT','LOG_WATER','UNDO','YES','REDO'] },
+  { name:'7. Махане на поле', text:'Има тренировки с „усещане“. Потребителят маха полето. Гледай предупреждението за старите записи.',
+    steps:['ASK_TRAINER','YES','ANSWER','ANSWER','ANSWER','ACCEPT','ACCEPT','LOG_RUN','REMOVE_FIELD','ACCEPT','ACCEPT'] },
+];
+let tab = 0, stepAt = 0;
+const tabs = document.getElementById('tabs');
+SCENARIOS.forEach((sc,i) => { const b = document.createElement('button'); b.textContent = sc.name; b.onclick = () => startScenario(i); tabs.appendChild(b); });
+function startScenario(i) { tab = i; stepAt = 0; state = Builder.initial(); seen = 1; render(); }
+function renderScenario() {
+  [...tabs.children].forEach((b,i) => b.className = i===tab ? 'on' : '');
+  const sc = SCENARIOS[tab];
+  const el = document.getElementById('scenario');
+  el.innerHTML = `<p>${sc.text}</p><div class="steps">${sc.steps.map((s,i)=>`<button data-i="${i}" class="${i<stepAt?'done':''} ${i===stepAt?'primary':''}" ${i!==stepAt?'disabled':''}>${i+1}. ${Builder.actions[s].label}</button>`).join('')}</div>`;
+  el.querySelectorAll('button').forEach(b => b.onclick = () => { stepAt++; dispatch(sc.steps[+b.dataset.i]); });
+}
+render();
+</script>
+</body>
+</html>
