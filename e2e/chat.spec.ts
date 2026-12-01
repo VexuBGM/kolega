@@ -180,6 +180,13 @@ test("чат с KOLEGA през истинското приложение", asyn
 
     await page.reload();
     await expect(messages(page)).toHaveCount(11);
-    expect(await authors(page)).toEqual(["KOLEGA", "KOLEGA", "KOLEGA", "Треньор", "Треньор", "KOLEGA"]);
+    expect(await authors(page)).toEqual([
+      "KOLEGA",
+      "KOLEGA",
+      "KOLEGA",
+      "Треньор",
+      "Треньор",
+      "KOLEGA",
+    ]);
   });
 });

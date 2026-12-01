@@ -363,7 +363,10 @@ describe("Chat", () => {
         message("user", "купих маратонки за 60 лв"),
         { ...message("assistant", "Кой да поеме това?"), choices: ["Треньор", "Финанси"] },
         message("user", "Финанси"),
-        { ...message("assistant", "Записах 60 лв."), colleague: { id: "модул-2", name: "Финанси" } },
+        {
+          ...message("assistant", "Записах 60 лв."),
+          colleague: { id: "модул-2", name: "Финанси" },
+        },
       ]);
       render(<Chat api={api} />);
 

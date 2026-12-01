@@ -1,38 +1,61 @@
-import type { ChatMessage } from "@kolega/shared";
-import { asc, eq, sql } from "drizzle-orm";
+import type { ChatColleague, ChatMessage } from "@kolega/shared";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
-import { chatMessages } from "../db/schema.ts";
+import { chatMessages, modules } from "../db/schema.ts";
 import { INTRO_MESSAGE } from "./kolega.ts";
 
 type Row = typeof chatMessages.$inferSelect;
 
-function toMessage(row: Row): ChatMessage {
+function toMessage(row: Row, colleagueName: string | null): ChatMessage {
   return {
     id: row.id,
     role: row.role,
     text: row.text,
+    colleague:
+      row.moduleId !== null && colleagueName !== null
+        ? { id: row.moduleId, name: colleagueName }
+        : null,
+    ...(row.choices ? { choices: row.choices } : {}),
     createdAt: row.createdAt.toISOString(),
   };
 }
 
-/** Целият разговор на собственика по реда на писане. */
+/** Целият разговор на собственика по реда на писане, с името на колегата до всеки негов отговор. */
 export async function listMessages(db: Db, ownerId: string): Promise<ChatMessage[]> {
   const rows = await db
-    .select()
+    .select({ message: chatMessages, colleagueName: modules.name })
     .from(chatMessages)
+    // Само модули на същия собственик: чужд колега не се вижда.
+    .leftJoin(modules, and(eq(modules.id, chatMessages.moduleId), eq(modules.ownerId, ownerId)))
     .where(eq(chatMessages.ownerId, ownerId))
     .orderBy(asc(chatMessages.id));
-  return rows.map(toMessage);
+  return rows.map((row) => toMessage(row.message, row.colleagueName));
 }
+
+/** Какво се знае за отговор освен текста: кой колега го е написал и какъв избор предлага. */
+export type ReplyDetails = {
+  colleague?: ChatColleague | null;
+  choices?: string[];
+};
 
 export async function addMessage(
   db: Db,
   ownerId: string,
   role: ChatMessage["role"],
   text: string,
+  details: ReplyDetails = {},
 ): Promise<ChatMessage> {
-  const rows = await db.insert(chatMessages).values({ ownerId, role, text }).returning();
-  return toMessage(rows[0] as Row);
+  const rows = await db
+    .insert(chatMessages)
+    .values({
+      ownerId,
+      role,
+      text,
+      moduleId: details.colleague?.id ?? null,
+      choices: details.choices ?? null,
+    })
+    .returning();
+  return toMessage(rows[0] as Row, details.colleague?.name ?? null);
 }
 
 /**

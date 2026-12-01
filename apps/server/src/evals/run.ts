@@ -28,16 +28,16 @@ const QUESTION = "Защо небето е синьо?";
 /** Поне толкова от буквите в отговора трябва да са на кирилица. */
 const MIN_CYRILLIC_SHARE = 0.8;
 
-function costOf(modelId: string, usage: AgentUsage): number {
+export function costOf(modelId: string, usage: AgentUsage): number {
   const price = PRICES[modelId] ?? HIGHEST_PRICE;
   return (usage.inputTokens * price.input + usage.outputTokens * price.output) / 1_000_000;
 }
 
-function usd(amount: number): string {
+export function usd(amount: number): string {
   return `$${amount.toFixed(4)}`;
 }
 
-function budgetFrom(env: Env): number {
+export function budgetFrom(env: Env): number {
   const value = env.KOLEGA_EVAL_BUDGET_USD;
   if (!value) {
     return DEFAULT_BUDGET_USD;

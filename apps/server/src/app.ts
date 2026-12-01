@@ -5,7 +5,7 @@ import { type Db, pingDatabase } from "./db/client.ts";
 import { DEFAULT_MODELS } from "./models/config.ts";
 import { createModelLayer, defaultProviders, type ModelLayer } from "./models/layer.ts";
 
-export function createApp(deps: { db: Db; models?: ModelLayer }) {
+export function createApp(deps: { db: Db; models?: ModelLayer; now?: () => Date }) {
   const app = new Hono();
   // Без подаден слой моделите са началните и без ключ: чатът отговаря с грешка, не пада.
   const models =
@@ -24,7 +24,7 @@ export function createApp(deps: { db: Db; models?: ModelLayer }) {
     return c.json({ server: "ok", database: "ok" } satisfies HealthResponse);
   });
 
-  app.route("/api/chat", chatRoutes({ db: deps.db, models }));
+  app.route("/api/chat", chatRoutes({ db: deps.db, models, now: deps.now ?? (() => new Date()) }));
 
   return app;
 }

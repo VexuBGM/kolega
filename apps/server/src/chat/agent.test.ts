@@ -242,7 +242,10 @@ describe("цикъл на агента", () => {
 
     it("след него моделът не се вика пак и резултатът казва с какво е викан", async () => {
       const { model, calls } = fakeModel([
-        { text: "Това е за Треньора.", toolCalls: [{ toolName: "pass", input: { to: "Треньор" } }] },
+        {
+          text: "Това е за Треньора.",
+          toolCalls: [{ toolName: "pass", input: { to: "Треньор" } }],
+        },
       ]);
 
       const result = await runAgent({

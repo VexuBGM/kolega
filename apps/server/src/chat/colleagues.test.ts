@@ -65,10 +65,7 @@ describe("колега в чата", () => {
       },
       providers: {
         kolega: createFakeProvider({ kolega: answers.kolega ?? [] }, { calls: kolega }),
-        colleague: createFakeProvider(
-          { colleague: answers.colleague ?? [] },
-          { calls: colleague },
-        ),
+        colleague: createFakeProvider({ colleague: answers.colleague ?? [] }, { calls: colleague }),
       },
     });
     const app = createApp({ db: database.db, models, now: () => TODAY });
@@ -419,7 +416,10 @@ describe("колега в чата", () => {
         colleague: [
           {
             toolCalls: [
-              { toolName: "add_record", input: { type: "разход", fields: { дата: "2026-12-01", сума: 60 } } },
+              {
+                toolName: "add_record",
+                input: { type: "разход", fields: { дата: "2026-12-01", сума: 60 } },
+              },
             ],
           },
           "Това не е за мен.",
