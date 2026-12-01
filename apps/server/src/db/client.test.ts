@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Database, migrateDatabase, openDatabase, pingDatabase } from "./client.ts";
+import { LOCAL_OWNER } from "./owner.ts";
 import { appMeta } from "./schema.ts";
 
 describe("вградена база в паметта", () => {
@@ -21,9 +22,11 @@ describe("вградена база в паметта", () => {
   });
 
   it("migrations са създали таблиците и през Drizzle се пише и чете", async () => {
-    await database.db.insert(appMeta).values({ key: "проба", value: "стойност" });
+    await database.db
+      .insert(appMeta)
+      .values({ ownerId: LOCAL_OWNER, key: "проба", value: "стойност" });
     const rows = await database.db.select().from(appMeta).where(eq(appMeta.key, "проба"));
-    expect(rows).toEqual([{ key: "проба", value: "стойност" }]);
+    expect(rows).toEqual([{ ownerId: LOCAL_OWNER, key: "проба", value: "стойност" }]);
   });
 
   it("migrations могат да се пуснат повторно без грешка", async () => {
