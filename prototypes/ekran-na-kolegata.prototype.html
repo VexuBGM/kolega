@@ -270,6 +270,9 @@ body { display: flex; flex-direction: column; background: #d9d9de; font: 14px/1.
   .B .chatbar, .B .scrim { display: none !important; }
   .B .dock { position: static; transform: none; height: auto; width: var(--dock-w); flex: none; border-radius: 0; box-shadow: none; border-left: 1px solid var(--border); }
   .B .dock .msg { max-width: 92%; }
+  .B .dock { position: relative; }
+  .B .grip { display: block !important; position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 2; }
+  .B .grip:hover, .B .grip.on { background: var(--primary); opacity: .5; }
 
   .C .rail { display: flex; flex-direction: column; align-items: center; gap: var(--s3); width: var(--rail-w); flex: none; padding: var(--s4) 0; border-right: 1px solid var(--border); background: var(--surface); }
   .C .rail button { border: 0; background: none; padding: 3px; border-radius: var(--radius-full); border: 2px solid transparent; }
@@ -307,7 +310,7 @@ const S = {
   theme: q.get('theme') === 'dark' ? 'dark' : 'light',
   device: q.get('device') || (innerWidth < 700 ? 'auto' : 'laptop'),
   tab: 'chat', drawer: false, chatOpen: false, panelOpen: false, statsOpen: false, formOpen: false,
-  proposal: null, week: 18.4, count: 11, added: false,
+  dockW: 380, proposal: null, week: 18.4, count: 11, added: false,
   workouts: [
     ['30.11', 'Дълго бягане', 7.5, '46:30', '6:12'],
     ['28.11', 'Интервали', 5.0, '29:10', '5:50'],
@@ -443,7 +446,8 @@ function B() {
       <main class="dash scroll grow"><div class="stack">${dash}</div></main>
       <div class="scrim" data-act="chat"></div>
       <button class="chatbar" data-act="chat">${av(w)}<span class="tx"><b>${WHO[w][0]}</b><span>${home ? 'Това е за Треньора. Предавам му разговора.' : 'В неделя, 8 км с леко темпо. Да го сложа ли…'}</span></span><span class="go">Чат ↑</span></button>
-      <aside class="dock col">
+      <aside class="dock col" style="--dock-w:${S.dockW}px">
+        <div class="grip" style="display:none" title="Влачи, за да смениш ширината на чата"></div>
         <div class="hdr">${av(w)}<div><div class="ttl">${home ? 'KOLEGA' : 'Чат с Треньора'}</div><div class="sub">${WHO[w][2]}</div></div><button class="btn ghost sp only-phone" data-act="chat">✕</button></div>
         <div class="chat scroll grow">${home ? homeChat() : trenerChat()}</div>${composer(w)}
       </aside>
@@ -511,6 +515,14 @@ dev.addEventListener('click', e => {
   if (d.act === 'stats') S.statsOpen = !S.statsOpen;
   if (d.act === 'form') S.formOpen = !S.formOpen;
   render(true);
+});
+dev.addEventListener('pointerdown', e => {
+  const g = e.target; if (!g.classList.contains('grip')) return;
+  e.preventDefault(); g.classList.add('on');
+  const x0 = e.clientX, w0 = S.dockW, z = parseFloat(dev.style.zoom) || 1;
+  const mv = ev => { S.dockW = Math.max(300, Math.min(640, w0 + (x0 - ev.clientX) / z)); g.parentElement.style.setProperty('--dock-w', S.dockW + 'px'); };
+  const up = () => { g.classList.remove('on'); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
 });
 dev.addEventListener('submit', e => {
   e.preventDefault();
