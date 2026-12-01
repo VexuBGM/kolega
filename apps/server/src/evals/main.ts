@@ -1,0 +1,13 @@
+import { loadConfig } from "../config.ts";
+import { fileLedger } from "./ledger.ts";
+import { runEvals } from "./run.ts";
+
+// `pnpm eval`: проверки с истински модел. Не е част от `pnpm check`.
+const result = await runEvals({
+  config: loadConfig(process.env),
+  env: process.env,
+  ledger: fileLedger(".data/eval-spend.json"),
+  log: (line) => console.log(line),
+});
+
+process.exitCode = result.status === "failed" ? 1 : 0;

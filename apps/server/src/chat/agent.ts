@@ -1,0 +1,162 @@
+import { jsonSchema, type ModelMessage, streamText, tool } from "ai";
+import { z } from "zod";
+import type { Model } from "../models/layer.ts";
+
+/**
+ * Tool, който агентът може да вика. Аргументите се описват със Zod: от схемата моделът
+ * получава JSON Schema, а цикълът проверява с нея всяко извикване, преди да го изпълни.
+ */
+export type AgentTool = {
+  description: string;
+  inputSchema: z.ZodType;
+  /** Вика се само с аргументи, минали проверката. Резултатът трябва да може да стане JSON. */
+  execute(input: never): Promise<unknown>;
+};
+
+export type AgentUsage = {
+  inputTokens: number;
+  outputTokens: number;
+};
+
+export type AgentResult = {
+  /** Целият текст, който моделът е написал за потребителя. */
+  text: string;
+  /** Колко пъти е викан моделът. */
+  steps: number;
+  usage: AgentUsage;
+};
+
+type ToolResultPart = Extract<ModelMessage, { role: "tool" }>["content"][number];
+type ToolOutput = Extract<ToolResultPart, { type: "tool-result" }>["output"];
+type AssistantPart = Exclude<
+  Extract<ModelMessage, { role: "assistant" }>["content"],
+  string
+>[number];
+
+const DEFAULT_MAX_STEPS = 8;
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function failed(message: string): ToolOutput {
+  return { type: "error-text", value: message };
+}
+
+/**
+ * Цикълът на агента: вика модела със `streamText`, подава текста му на части и
+ * изпълнява поисканите tools, докато моделът отговори без да вика tool.
+ *
+ * - Моделът сам решава дали да вика tool (`auto`); никога не се принуждава (#18).
+ * - Всяко извикване се проверява със Zod. Невалидни аргументи, непознат tool и грешка
+ *   в самия tool се връщат на модела като резултат, за да се поправи в следващата стъпка.
+ * - Грешка от модела излиза като грешка от функцията.
+ */
+export async function runAgent(options: {
+  model: Model;
+  instructions: string;
+  messages: ModelMessage[];
+  tools?: Record<string, AgentTool>;
+  maxSteps?: number;
+  onTextDelta?: (text: string) => void;
+}): Promise<AgentResult> {
+  const tools = options.tools ?? {};
+  const maxSteps = options.maxSteps ?? DEFAULT_MAX_STEPS;
+  // AI SDK получава само описанието и JSON Schema: проверката и изпълнението са тук.
+  const declared = Object.fromEntries(
+    Object.entries(tools).map(([name, entry]) => [
+      name,
+      tool({
+        description: entry.description,
+        inputSchema: jsonSchema(z.toJSONSchema(entry.inputSchema)),
+        strict: true,
+      }),
+    ]),
+  );
+
+  const messages = [...options.messages];
+  const usage: AgentUsage = { inputTokens: 0, outputTokens: 0 };
+  let text = "";
+
+  async function resultOf(call: {
+    toolName: string;
+    input: unknown;
+    invalid?: boolean;
+    error?: unknown;
+  }): Promise<ToolOutput> {
+    const entry = tools[call.toolName];
+    if (!entry) {
+      const known = Object.keys(tools).join(", ");
+      return failed(`Няма tool „${call.toolName}“. Налични: ${known}.`);
+    }
+    if (call.invalid) {
+      return failed(`Аргументите не са валиден JSON: ${errorText(call.error)}`);
+    }
+    const parsed = entry.inputSchema.safeParse(call.input);
+    if (!parsed.success) {
+      return failed(
+        `Невалидни аргументи за „${call.toolName}“:\n${z.prettifyError(parsed.error)}\nПоправи ги и извикай tool-а пак.`,
+      );
+    }
+    try {
+      const value = await entry.execute(parsed.data as never);
+      return { type: "json", value: (value ?? null) as never };
+    } catch (error) {
+      return failed(`Грешка при изпълнение на „${call.toolName}“: ${errorText(error)}`);
+    }
+  }
+
+  for (let step = 1; step <= maxSteps; step += 1) {
+    const result = streamText({
+      model: options.model,
+      instructions: options.instructions,
+      messages,
+      tools: declared,
+      toolChoice: "auto",
+      // Грешките се хвърлят долу; без това AI SDK ги печата и сам.
+      onError: () => {},
+    });
+
+    const said: AssistantPart[] = [];
+    const answered: ToolResultPart[] = [];
+    let stepText = "";
+
+    for await (const part of result.fullStream) {
+      if (part.type === "text-delta") {
+        stepText += part.text;
+        options.onTextDelta?.(part.text);
+      } else if (part.type === "tool-call") {
+        said.push({
+          type: "tool-call",
+          toolCallId: part.toolCallId,
+          toolName: part.toolName,
+          input: part.input,
+        });
+        answered.push({
+          type: "tool-result",
+          toolCallId: part.toolCallId,
+          toolName: part.toolName,
+          output: await resultOf(part),
+        });
+      } else if (part.type === "error") {
+        throw part.error instanceof Error ? part.error : new Error(errorText(part.error));
+      }
+    }
+
+    const stepUsage = await result.usage;
+    usage.inputTokens += stepUsage.inputTokens ?? 0;
+    usage.outputTokens += stepUsage.outputTokens ?? 0;
+    text += stepText;
+
+    if (answered.length === 0) {
+      return { text, steps: step, usage };
+    }
+    messages.push({
+      role: "assistant",
+      content: stepText ? [{ type: "text", text: stepText }, ...said] : said,
+    });
+    messages.push({ role: "tool", content: answered });
+  }
+
+  throw new Error(`Агентът не стигна до отговор за ${maxSteps} стъпки.`);
+}

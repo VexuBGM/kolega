@@ -12,7 +12,11 @@ pnpm dev      # сървър на :3000 и приложение на http://loca
 pnpm check    # типове, Biome, Vitest, сборка и Playwright
 ```
 
-- Страницата показва дали сървърът и базата отговарят.
+- Страницата е чатът с KOLEGA, а под него се вижда дали сървърът и базата отговарят.
 - Без настройки базата е вградена (PGlite) и не иска Docker. За PostgreSQL копирай `.env.example` като `.env` и попълни `DATABASE_URL`.
 - `pnpm check` не иска ключ за AI, Docker или мрежа. Преди първото пускане на тестовете в браузър: `pnpm exec playwright install chromium`.
 - Кодът е в `apps/web` (React), `apps/server` (Hono) и `packages/shared` (общи типове).
+
+## Проверка с истински модел
+
+`pnpm eval` пита истинския Claude общ въпрос и проверява, че KOLEGA отговаря на български. Иска `KOLEGA_ANTHROPIC_API_KEY` в `.env` и струва пари, затова не е част от `pnpm check`. Без ключ се пропуска. Спира сам, когато разходът за нощта стигне `KOLEGA_EVAL_BUDGET_USD` (35 долара, ако не е зададено).

@@ -2,25 +2,94 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import type { ModelProvider } from "./layer.ts";
 
+/** Всичко, което AI SDK подава на модела при едно извикване: prompt, tools, избор на tool. */
+type StreamOptions = Parameters<MockLanguageModelV4["doStream"]>[0];
+
+/** Фалшивият модел отчита по 10 входни и 5 изходни tokens на извикване. */
 const usage = {
-  inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
-  outputTokens: { total: 0, text: 0, reasoning: 0 },
+  inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 5, text: 5, reasoning: 0 },
 };
-const finishReason = { unified: "stop" as const, raw: undefined };
+const stopped = { unified: "stop" as const, raw: undefined };
+const calledTools = { unified: "tool-calls" as const, raw: undefined };
 
 /** Реже отговора на думи, за да идва на части като от истински модел. */
 function chunksOf(text: string): string[] {
   return text.match(/\S+\s*|\s+/g) ?? [];
 }
 
+/** Извикване на tool от фалшивия модел. Аргументите са обект или суров текст (и невалиден JSON). */
+export type FakeToolCall = {
+  toolName: string;
+  input: unknown;
+};
+
+/**
+ * Един отговор на фалшивия модел: само текст или стъпка с текст, извиквания на tools
+ * и по желание грешка накрая (каквото е имало преди нея, пак тръгва).
+ */
+export type FakeAnswer =
+  | string
+  | {
+      text?: string;
+      toolCalls?: FakeToolCall[];
+      error?: string;
+    };
+
+/** Какво е получил фалшивият модел при едно извикване. */
+export type FakeCall = {
+  modelId: string;
+  options: StreamOptions;
+};
+
+function streamOf(answer: FakeAnswer, chunkDelayInMs: number | null) {
+  const step = typeof answer === "string" ? { text: answer } : answer;
+  const toolCalls = step.toolCalls ?? [];
+  return simulateReadableStream({
+    chunks: [
+      { type: "stream-start" as const, warnings: [] },
+      ...(step.text
+        ? [
+            { type: "text-start" as const, id: "1" },
+            ...chunksOf(step.text).map((delta) => ({
+              type: "text-delta" as const,
+              id: "1",
+              delta,
+            })),
+            { type: "text-end" as const, id: "1" },
+          ]
+        : []),
+      ...toolCalls.map((call, index) => ({
+        type: "tool-call" as const,
+        toolCallId: `call-${index + 1}`,
+        toolName: call.toolName,
+        input: typeof call.input === "string" ? call.input : JSON.stringify(call.input),
+      })),
+      step.error === undefined
+        ? {
+            type: "finish" as const,
+            finishReason: toolCalls.length > 0 ? calledTools : stopped,
+            usage,
+          }
+        : { type: "error" as const, error: new Error(step.error) },
+    ],
+    initialDelayInMs: chunkDelayInMs,
+    chunkDelayInMs,
+  });
+}
+
 /**
  * Фалшив доставчик за тестове: без мрежа и без ключ. За всяко име на модел има
- * опашка от зададени отговори, които се връщат по реда си.
+ * опашка от зададени отговори, които се връщат по реда си. В `options.calls`
+ * се трупа какво е получил моделът.
  */
-export function createFakeProvider(answers: Record<string, string[]>): ModelProvider {
+export function createFakeProvider(
+  answers: Record<string, FakeAnswer[]>,
+  options: { calls?: FakeCall[] } = {},
+): ModelProvider {
   const queues = new Map(Object.entries(answers).map(([id, list]) => [id, [...list]]));
 
-  function next(modelId: string): string {
+  function next(modelId: string): FakeAnswer {
     const answer = queues.get(modelId)?.shift();
     if (answer === undefined) {
       throw new Error(`Фалшивият модел „${modelId}“ няма зададен отговор за това извикване.`);
@@ -32,27 +101,61 @@ export function createFakeProvider(answers: Record<string, string[]>): ModelProv
     new MockLanguageModelV4({
       provider: "fake",
       modelId,
-      doGenerate: async () => ({
-        content: [{ type: "text", text: next(modelId) }],
-        finishReason,
-        usage,
-        warnings: [],
-      }),
-      doStream: async () => {
-        const text = next(modelId);
+      doGenerate: async () => {
+        const answer = next(modelId);
+        if (typeof answer !== "string") {
+          throw new Error("Фалшивият модел поддържа стъпки с tools само при streaming.");
+        }
         return {
-          stream: simulateReadableStream({
-            chunks: [
-              { type: "stream-start" as const, warnings: [] },
-              { type: "text-start" as const, id: "1" },
-              ...chunksOf(text).map((delta) => ({ type: "text-delta" as const, id: "1", delta })),
-              { type: "text-end" as const, id: "1" },
-              { type: "finish" as const, finishReason, usage },
-            ],
-            initialDelayInMs: null,
-            chunkDelayInMs: null,
-          }),
+          content: [{ type: "text", text: answer }],
+          finishReason: stopped,
+          usage,
+          warnings: [],
         };
+      },
+      doStream: async (callOptions) => {
+        options.calls?.push({ modelId, options: callOptions });
+        return { stream: streamOf(next(modelId), null) };
+      },
+    });
+}
+
+/** Съобщение с този знак кара ехо модела да падне при първия опит и да мине при втория. */
+export const ECHO_FAIL_MARK = "[грешка]";
+
+export function echoAnswer(text: string): string {
+  return `Чух те: „${text}“. Аз съм фалшивият модел за проби и отговарям без истински AI.`;
+}
+
+function lastUserText(options: StreamOptions): string {
+  const message = options.prompt.findLast((entry) => entry.role === "user");
+  if (message?.role !== "user") {
+    return "";
+  }
+  return message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+}
+
+/**
+ * Ехо доставчик за проби през истинското приложение (`KOLEGA_MODEL_KOLEGA=fake:echo`):
+ * без мрежа и без ключ повтаря последното съобщение на потребителя, бавно и на части.
+ */
+export function createEchoProvider(options: { chunkDelayInMs: number }): ModelProvider {
+  const failedOnce = new Set<string>();
+
+  return (modelId) =>
+    new MockLanguageModelV4({
+      provider: "fake",
+      modelId,
+      doStream: async (callOptions) => {
+        const text = lastUserText(callOptions);
+        const fails = text.includes(ECHO_FAIL_MARK) && !failedOnce.has(text);
+        if (fails) {
+          failedOnce.add(text);
+        }
+        const answer = fails
+          ? { text: "Започвам да отговарям, но", error: "Ехо моделът падна нарочно." }
+          : echoAnswer(text);
+        return { stream: streamOf(answer, options.chunkDelayInMs) };
       },
     });
 }

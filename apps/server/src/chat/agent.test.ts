@@ -30,7 +30,12 @@ function toolResults(call: FakeCall | undefined) {
   return (call?.options.prompt ?? [])
     .filter((message) => message.role === "tool")
     .flatMap((message) => message.content)
-    .filter((part) => part.type === "tool-result");
+    .filter((part) => part.type === "tool-result")
+    .map((part) => ({
+      toolName: part.toolName,
+      type: part.output.type,
+      value: "value" in part.output ? part.output.value : undefined,
+    }));
 }
 
 describe("цикъл на агента", () => {
@@ -73,14 +78,14 @@ describe("цикъл на агента", () => {
     const afterInvalid = toolResults(calls[1]);
     expect(afterInvalid).toHaveLength(1);
     expect(afterInvalid[0]?.toolName).toBe("събери");
-    expect(afterInvalid[0]?.output.type).toBe("error-text");
-    expect(String(afterInvalid[0]?.output.value)).toContain("a");
-    expect(String(afterInvalid[0]?.output.value)).toMatch(/number/i);
+    expect(afterInvalid[0]?.type).toBe("error-text");
+    expect(String(afterInvalid[0]?.value)).toContain("a");
+    expect(String(afterInvalid[0]?.value)).toMatch(/number/i);
 
     // Третият път вижда и резултата от успешния опит.
     const afterValid = toolResults(calls[2]);
     expect(afterValid).toHaveLength(2);
-    expect(afterValid[1]?.output).toEqual({ type: "json", value: { sum: 5 } });
+    expect(afterValid[1]).toEqual({ toolName: "събери", type: "json", value: { sum: 5 } });
 
     expect(result.text).toBe("Точно 5.");
     expect(result.steps).toBe(3);
@@ -107,8 +112,8 @@ describe("цикъл на агента", () => {
 
     expect(inputs).toEqual([]);
     const results = toolResults(calls[1]);
-    expect(results.map((part) => part.output.type)).toEqual(["error-text", "error-text"]);
-    expect(String(results[1]?.output.value)).toContain("извади");
+    expect(results.map((part) => part.type)).toEqual(["error-text", "error-text"]);
+    expect(String(results[1]?.value)).toContain("извади");
     expect(result.text).toBe("Не успях да сметна.");
   });
 
@@ -133,8 +138,8 @@ describe("цикъл на агента", () => {
     });
 
     const results = toolResults(calls[1]);
-    expect(results[0]?.output.type).toBe("error-text");
-    expect(String(results[0]?.output.value)).toContain("няма връзка с базата");
+    expect(results[0]?.type).toBe("error-text");
+    expect(String(results[0]?.value)).toContain("няма връзка с базата");
     expect(result.text).toBe("Нещо се обърка, пробвай пак.");
   });
 

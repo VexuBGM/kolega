@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { expect, type Page, test } from "@playwright/test";
 
 // Целият файл говори с един и същ чат в една база, затова е един тест със стъпки.

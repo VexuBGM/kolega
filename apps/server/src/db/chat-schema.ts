@@ -1,0 +1,18 @@
+import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+
+/**
+ * Историята на чата: по един ред за всяко съобщение, по реда на писане (`id` расте).
+ * Пази се всичко и нищо не се трие (#16).
+ */
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    ownerId: text("owner_id").notNull(),
+    /** `user` е потребителят, `assistant` е KOLEGA. */
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("chat_messages_owner_idx").on(table.ownerId, table.id)],
+);

@@ -8,3 +8,5 @@ export const appMeta = pgTable("app_meta", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 });
+
+export * from "./chat-schema.ts";

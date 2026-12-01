@@ -2,6 +2,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import type { ModelRole } from "@kolega/shared";
 import type { LanguageModel } from "ai";
 import type { ModelsConfig } from "./config.ts";
+import { createEchoProvider } from "./fake.ts";
 
 /** Модел, който може да се подаде на `generateText` и `streamText`. */
 export type Model = Exclude<LanguageModel, string>;
@@ -33,6 +34,9 @@ export function createModelLayer(options: {
   };
 }
 
+/** Пауза между парчетата на ехо модела, за да се вижда как отговорът се пише. */
+const ECHO_CHUNK_DELAY_MS = 40;
+
 /**
  * Доставчиците в основата. Нов доставчик (например локален модел) се добавя тук,
  * а ролите го избират от конфигурацията.
@@ -49,5 +53,7 @@ export function defaultProviders(options: {
       }
       return createAnthropic({ apiKey: options.anthropicApiKey })(modelId);
     },
+    // „fake:echo“ е за проби и за тестовете в браузър: без мрежа и без ключ.
+    fake: createEchoProvider({ chunkDelayInMs: ECHO_CHUNK_DELAY_MS }),
   };
 }

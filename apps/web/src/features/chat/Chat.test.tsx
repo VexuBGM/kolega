@@ -13,15 +13,18 @@ function message(role: ChatMessage["role"], text: string): ChatMessage {
   return { id: nextId, role, text, createdAt: "2026-12-01T20:00:00.000Z" };
 }
 
-const intro = message("assistant", "Здравей! Аз съм KOLEGA. Примери: Треньор, Финанси, Организатор.");
+const intro = message(
+  "assistant",
+  "Здравей! Аз съм KOLEGA. Примери: Треньор, Финанси, Организатор.",
+);
 
 /** Един отговор на части, който тестът води на ръка. */
 type Stream = {
   kind: "send" | "retry";
   text?: string;
   emit(event: ChatStreamEvent): void;
-  finish(): void;
-  fail(): void;
+  finish(): Promise<void>;
+  fail(): Promise<void>;
 };
 
 /** Фалшив сървър: тестът решава кога идва всяко парче от отговора. */
@@ -35,8 +38,9 @@ function fakeApi(initial: ChatMessage[]) {
           kind,
           text,
           emit: (event) => act(() => onEvent(event)),
-          finish: () => act(() => resolve()),
-          fail: () => act(() => reject(new Error("няма връзка"))),
+          // Изчаква се, за да мине и всичко, което компонентът прави след края на отговора.
+          finish: () => act(async () => resolve()),
+          fail: () => act(async () => reject(new Error("няма връзка"))),
         });
       });
   }
@@ -113,7 +117,7 @@ describe("Chat", () => {
       type: "done",
       message: message("assistant", "Заради разсейването на светлината."),
     });
-    reply.finish();
+    await reply.finish();
 
     expect(shown()).toEqual([
       ["assistant", `KOLEGA${intro.text}`],
@@ -176,7 +180,7 @@ describe("Chat", () => {
       reply.emit({ type: "user-message", message: message("user", "Защо небето е синьо?") });
       reply.emit({ type: "text-delta", text: "Заради" });
       reply.emit({ type: "error" });
-      reply.finish();
+      await reply.finish();
 
       expect(screen.getByRole("alert").textContent).toContain(t.chat.replyFailed);
       expect(t.chat.replyFailed).toMatch(/[а-я]/);
@@ -195,7 +199,7 @@ describe("Chat", () => {
       const failed = await stream(0);
       failed.emit({ type: "user-message", message: message("user", "Защо небето е синьо?") });
       failed.emit({ type: "error" });
-      failed.finish();
+      await failed.finish();
 
       fireEvent.click(screen.getByRole("button", { name: t.chat.retry }));
       const second = await stream(1);
@@ -204,7 +208,7 @@ describe("Chat", () => {
 
       second.emit({ type: "text-delta", text: "Заради разсейването." });
       second.emit({ type: "done", message: message("assistant", "Заради разсейването.") });
-      second.finish();
+      await second.finish();
 
       expect(shown()).toEqual([
         ["assistant", `KOLEGA${intro.text}`],
@@ -232,7 +236,7 @@ describe("Chat", () => {
       const reply = await stream(0);
       reply.emit({ type: "user-message", message: message("user", "Здравей") });
       reply.emit({ type: "text-delta", text: "Здра" });
-      reply.fail();
+      await reply.fail();
 
       expect((await screen.findByRole("alert")).textContent).toContain(t.chat.replyFailed);
       expect(screen.getByRole("button", { name: t.chat.retry })).toBeTruthy();
@@ -245,7 +249,7 @@ describe("Chat", () => {
 
       await write("Здравей");
       const reply = await stream(0);
-      reply.fail();
+      await reply.fail();
 
       expect((await screen.findByRole("alert")).textContent).toContain(t.chat.sendFailed);
       expect(input().value).toBe("Здравей");

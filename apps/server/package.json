@@ -6,7 +6,8 @@
     "dev": "node --watch --env-file-if-exists=../../.env src/main.ts",
     "start": "node --env-file-if-exists=../../.env src/main.ts",
     "typecheck": "tsc --noEmit",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "eval": "node --env-file-if-exists=../../.env src/evals/main.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.113",
