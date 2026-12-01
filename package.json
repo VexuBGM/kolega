@@ -15,7 +15,8 @@
     "test": "vitest run",
     "build": "pnpm -r build",
     "e2e": "playwright test",
-    "eval": "pnpm --filter @kolega/server eval"
+    "eval": "pnpm --filter @kolega/server eval",
+    "check:model": "pnpm --filter @kolega/server check:model"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",

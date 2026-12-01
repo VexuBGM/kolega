@@ -200,6 +200,28 @@ describe("Chat", () => {
       ]);
     });
 
+    it("когато моделът се обърка с инструментите си, казва точно това и дава нов опит", async () => {
+      const { api, stream } = fakeApi([intro]);
+      render(<Chat api={api} />);
+
+      await write("Запиши тренировка");
+      const reply = await stream(0);
+      reply.emit({ type: "user-message", message: message("user", "Запиши тренировка") });
+      reply.emit({ type: "error", reason: "tool-calls" });
+      await reply.finish();
+
+      const alert = screen.getByRole("alert").textContent;
+      expect(alert).toContain(t.chat.toolsFailed);
+      expect(alert).not.toContain(t.chat.replyFailed);
+      expect(t.chat.toolsFailed).toMatch(/инструментите/);
+      expect(t.chat.toolsFailed).toMatch(/запазено/);
+      expect(shown().at(-1)).toEqual(["user", "Запиши тренировка"]);
+
+      fireEvent.click(screen.getByRole("button", { name: t.chat.retry }));
+      expect((await stream(1)).kind).toBe("retry");
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     it("„Опитай пак“ пита отново за същото съобщение, без да го дублира", async () => {
       const { api, stream } = fakeApi([intro]);
       render(<Chat api={api} />);

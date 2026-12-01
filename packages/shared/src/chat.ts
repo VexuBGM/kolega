@@ -23,10 +23,11 @@ export type ChatSendRequest = {
  * - `user-message`: съобщението на потребителя е записано;
  * - `text-delta`: следващото парче от отговора;
  * - `done`: отговорът е цял и е записан;
- * - `error`: моделът не успя; записаното дотук остава в историята.
+ * - `error`: моделът не успя; записаното дотук остава в историята. С `reason: "tool-calls"`
+ *   причината е, че моделът не успя да извика tool правилно и след поправките.
  */
 export type ChatStreamEvent =
   | { type: "user-message"; message: ChatMessage }
   | { type: "text-delta"; text: string }
   | { type: "done"; message: ChatMessage }
-  | { type: "error" };
+  | { type: "error"; reason?: "tool-calls" };

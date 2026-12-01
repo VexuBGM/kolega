@@ -31,7 +31,7 @@ export async function startServer(
 
   const models = createModelLayer({
     models: config.models,
-    providers: defaultProviders({ anthropicApiKey: config.anthropicApiKey }),
+    providers: defaultProviders({ anthropicApiKey: config.anthropicApiKey, local: config.local }),
   });
   const app = createApp({ db: database.db, models });
   const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
