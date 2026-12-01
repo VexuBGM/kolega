@@ -20,7 +20,9 @@ function urlOf(input: Parameters<typeof fetch>[0]): URL {
 globalThis.fetch = (input, init) => {
   const url = urlOf(input);
   if (!LOCAL_HOSTS.has(url.hostname)) {
-    return Promise.reject(new Error(`Тестовете работят без мрежа. Отказана заявка към ${url.host}`));
+    return Promise.reject(
+      new Error(`Тестовете работят без мрежа. Отказана заявка към ${url.host}`),
+    );
   }
   return realFetch(input, init);
 };

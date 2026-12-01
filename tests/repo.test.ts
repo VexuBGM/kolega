@@ -66,6 +66,11 @@ describe("pnpm dev", () => {
     const servers = [playwrightConfig.webServer].flat();
     expect(servers[0]?.command).toBe("pnpm dev");
   });
+
+  it("тестовете в браузър изчакват сървъра и базата, не само приложението", () => {
+    const servers = [playwrightConfig.webServer].flat();
+    expect(servers[0]?.url).toMatch(/\/api\/health$/);
+  });
 });
 
 describe("времена за изчакване (поука от #49)", () => {
@@ -82,9 +87,11 @@ describe("времена за изчакване (поука от #49)", () => {
   });
 
   it("никой тест не си слага собствено по-кратко време", () => {
-    const tests = [...sourceFiles("apps"), ...sourceFiles("packages"), ...sourceFiles("e2e")].filter(
-      (path) => /\.(test|spec)\.tsx?$/.test(path),
-    );
+    const tests = [
+      ...sourceFiles("apps"),
+      ...sourceFiles("packages"),
+      ...sourceFiles("e2e"),
+    ].filter((path) => /\.(test|spec)\.tsx?$/.test(path));
     expect(tests.length).toBeGreaterThan(0);
     for (const path of tests) {
       expect(read(path), path).not.toMatch(/\btimeout\s*:|setTimeout\(|\.setConfig\(/);
@@ -144,7 +151,9 @@ describe("README.md", () => {
   it("казва с 5–10 реда как се пуска и как се проверява", () => {
     const readme = read("README.md");
     const section = readme.split(/^## Пускане и проверка\s*$/m)[1]?.split(/^## /m)[0] ?? "";
-    const lines = section.split("\n").filter((line) => line.trim() !== "" && !line.startsWith("```"));
+    const lines = section
+      .split("\n")
+      .filter((line) => line.trim() !== "" && !line.startsWith("```"));
     expect(lines.length).toBeGreaterThanOrEqual(5);
     expect(lines.length).toBeLessThanOrEqual(10);
     for (const command of ["pnpm install", "pnpm dev", "pnpm check", ".env.example"]) {

@@ -21,14 +21,15 @@ describe("loadConfig", () => {
 
   it("взима ключа от KOLEGA_ANTHROPIC_API_KEY, а ако го няма, от ANTHROPIC_API_KEY", () => {
     expect(
-      loadConfig({ KOLEGA_ANTHROPIC_API_KEY: "first", ANTHROPIC_API_KEY: "second" }).anthropicApiKey,
+      loadConfig({ KOLEGA_ANTHROPIC_API_KEY: "first", ANTHROPIC_API_KEY: "second" })
+        .anthropicApiKey,
     ).toBe("first");
     expect(loadConfig({ ANTHROPIC_API_KEY: "second" }).anthropicApiKey).toBe("second");
     expect(
       loadConfig({ KOLEGA_ANTHROPIC_API_KEY: "", ANTHROPIC_API_KEY: "second" }).anthropicApiKey,
     ).toBe("second");
-    expect(loadConfig({ KOLEGA_ANTHROPIC_API_KEY: "", ANTHROPIC_API_KEY: "" }).anthropicApiKey).toBe(
-      undefined,
-    );
+    expect(
+      loadConfig({ KOLEGA_ANTHROPIC_API_KEY: "", ANTHROPIC_API_KEY: "" }).anthropicApiKey,
+    ).toBe(undefined);
   });
 });

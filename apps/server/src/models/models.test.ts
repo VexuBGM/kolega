@@ -14,7 +14,10 @@ async function ask(layer: ModelLayer, role: ModelRole): Promise<string> {
 function layerFromEnv(env: Record<string, string>, answers: Record<string, string[]>): ModelLayer {
   return createModelLayer({
     models: modelsConfigFromEnv(env),
-    providers: { ...defaultProviders({ anthropicApiKey: undefined }), fake: createFakeProvider(answers) },
+    providers: {
+      ...defaultProviders({ anthropicApiKey: undefined }),
+      fake: createFakeProvider(answers),
+    },
   });
 }
 

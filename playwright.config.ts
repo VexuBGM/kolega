@@ -19,7 +19,8 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "pnpm dev",
-    url: `http://localhost:${webPort}`,
+    // Готово е чак когато приложението стига до сървъра и базата, не само когато Vite е тръгнал.
+    url: `http://localhost:${webPort}/api/health`,
     timeout: 180_000,
     reuseExistingServer: false,
     env: {
