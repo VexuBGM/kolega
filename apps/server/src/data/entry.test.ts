@@ -4,7 +4,7 @@ import { LOCAL_OWNER } from "../db/owner.ts";
 import { recordChanges, records } from "../db/schema.ts";
 import { GOAL_TYPE } from "../modules/spec.ts";
 import { loadModuleSpec, sampleSpecMarkdown } from "../modules/store.ts";
-import { DataError, type DataEntry, MAX_RECORDS, openDataEntry } from "./entry.ts";
+import { type DataEntry, DataError, MAX_RECORDS, openDataEntry } from "./entry.ts";
 
 const FINANCE = `---
 name: Финанси
@@ -289,7 +289,11 @@ describe("граница между модулите", () => {
 
     const error = await failure(
       trainer.add(
-        { type: "тренировка", fields: { дата: "2026-12-01", вид: "бягане" }, goalId: foreignGoal.id },
+        {
+          type: "тренировка",
+          fields: { дата: "2026-12-01", вид: "бягане" },
+          goalId: foreignGoal.id,
+        },
         "user",
       ),
     );
@@ -426,7 +430,11 @@ describe("цели", () => {
     );
     const linked = (date: string, km: number) =>
       entry.add(
-        { type: "тренировка", fields: { дата: date, вид: "бягане", километри: km }, goalId: goal.id },
+        {
+          type: "тренировка",
+          fields: { дата: date, вид: "бягане", километри: km },
+          goalId: goal.id,
+        },
         "user",
       );
     const first = await linked("2026-12-01", 4);
@@ -487,7 +495,10 @@ describe("цели", () => {
       entry.add({ type: GOAL_TYPE.name, fields: { ...goalFields, measureField: "вид" } }, "user"),
     );
     const halfMeasure = await failure(
-      entry.add({ type: GOAL_TYPE.name, fields: { name: "Цел", status: "active", target: 10 } }, "user"),
+      entry.add(
+        { type: GOAL_TYPE.name, fields: { name: "Цел", status: "active", target: 10 } },
+        "user",
+      ),
     );
     const notAGoal = await failure(entry.goalProgress(workout.id));
 

@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import { modules, moduleVersions } from "../db/schema.ts";
+import { SAMPLE_FLAG } from "../server.ts";
 import { SpecError } from "./spec.ts";
 import { currentSpec, ensureSampleModule, loadModuleSpec, sampleSpecMarkdown } from "./store.ts";
 
@@ -99,5 +101,13 @@ describe("примерен модул „Треньор“", () => {
     const second = await ensureSampleModule(database.db, LOCAL_OWNER);
     expect(second.moduleId).toBe(first.moduleId);
     expect(await database.db.select().from(modules)).toHaveLength(1);
+  });
+
+  it("pnpm dev пуска сървъра с примерния модул", () => {
+    const manifest = JSON.parse(
+      readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+    ) as { scripts: Record<string, string> };
+    expect(manifest.scripts.dev?.split(" ")).toContain(SAMPLE_FLAG);
+    expect(manifest.scripts.start?.split(" ")).not.toContain(SAMPLE_FLAG);
   });
 });

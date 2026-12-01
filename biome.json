@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/drizzle/meta", "!marketing", "!docs"]
+    "includes": ["**", "!**/drizzle/meta", "!marketing", "!docs", "!**/samples/*.md"]
   },
   "formatter": {
     "indentStyle": "space",

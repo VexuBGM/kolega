@@ -8,6 +8,13 @@
       "when": 1796161117462,
       "tag": "0000_fantastic_lady_bullseye",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796162543650,
+      "tag": "0001_fearless_sharon_carter",
+      "breakpoints": true
     }
   ]
 }

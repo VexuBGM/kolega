@@ -1,7 +1,9 @@
 import { loadConfig } from "./config.ts";
-import { startServer } from "./server.ts";
+import { SAMPLE_FLAG, startServer } from "./server.ts";
 
-const server = await startServer(loadConfig(process.env));
+const server = await startServer(loadConfig(process.env), {
+  sampleModule: process.argv.includes(SAMPLE_FLAG),
+});
 console.log(`Сървърът слуша на http://localhost:${server.port}`);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
