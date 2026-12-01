@@ -13,6 +13,7 @@ pnpm check    # типове, Biome, Vitest, сборка и Playwright
 ```
 
 - Страницата е чатът с KOLEGA, а под него се вижда дали сървърът и базата отговарят.
+- Основните компоненти и цветовете се виждат на `/komponenti`. Стойностите им са само в `apps/web/src/styles/tokens.css`.
 - Без настройки базата е вградена (PGlite) и не иска Docker. За PostgreSQL копирай `.env.example` като `.env` и попълни `DATABASE_URL`.
 - `pnpm check` не иска ключ за AI, Docker или мрежа. Преди първото пускане на тестовете в браузър: `pnpm exec playwright install chromium`.
 - Кодът е в `apps/web` (React), `apps/server` (Hono) и `packages/shared` (общи типове).

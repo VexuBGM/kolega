@@ -1,0 +1,81 @@
+/*
+ * Tokens на KOLEGA: вариант B „Таблото отпред“ (#55).
+ * Това е единственото място със стойности за цвят, шрифт, размер, отстояние и
+ * закръгляне. Компонентите ползват само класовете на Tailwind, които идват оттук.
+ * Всеки цвят е light-dark(светла, тъмна). Светлата тема е основната.
+ */
+:root {
+  color-scheme: light dark;
+
+  --background: light-dark(#f5f0e6, #15131a);
+  --surface: light-dark(#fbf8f2, #1b1921);
+  --card: light-dark(#ffffff, #221f29);
+  --foreground: light-dark(#15131a, #f5f0e6);
+  --muted: light-dark(#ece6d9, #2c2934);
+  --muted-foreground: light-dark(#615c55, #a9a39a);
+  --border: light-dark(#ded6c6, #37333f);
+  --primary: #ff5a36;
+  --primary-foreground: #15131a;
+  --primary-text: light-dark(#b8330f, #ff8a6e);
+  --primary-soft: light-dark(#ffe6dd, #3a211b);
+  --success: light-dark(#1f7a4d, #5fc595);
+  --success-soft: light-dark(#ddf1e5, #1b3328);
+  --destructive: light-dark(#b3261e, #f2877f);
+}
+
+/* Ръчният избор на тема надделява над настройката на устройството. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@theme inline {
+  /* Скалите по подразбиране на Tailwind са изключени: остават само тези тук. */
+  --color-*: initial;
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
+  --color-primary-soft: var(--primary-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-destructive: var(--destructive);
+
+  /* Unbounded (500, 600) е за заглавия и числа, системният шрифт е за текст. */
+  --font-*: initial;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Unbounded", system-ui, sans-serif;
+
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-lg: 18px;
+  --text-xl: 28px;
+  --text-2xl: 40px;
+
+  /* 18 px за карти и бутони, 8 px за полета. Пълното закръгляне е rounded-full. */
+  --radius-*: initial;
+  --radius-sm: 8px;
+  --radius-lg: 18px;
+
+  /* Отстояния 4 / 8 / 12 / 16 / 24 / 32 px. Бутон и поле са високи 44 px. */
+  --spacing-*: initial;
+  --spacing-0: 0px;
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+  --spacing-6: 24px;
+  --spacing-8: 32px;
+  --spacing-control: 44px;
+}

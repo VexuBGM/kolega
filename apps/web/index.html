@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KOLEGA</title>
+    <!-- Слага запомнената тема преди първото рисуване. Ключът е същият като в src/lib/theme.ts. -->
+    <script>
+      try {
+        const theme = localStorage.getItem("kolega-theme");
+        if (theme === "light" || theme === "dark") {
+          document.documentElement.dataset.theme = theme;
+        }
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

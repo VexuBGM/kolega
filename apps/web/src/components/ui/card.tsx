@@ -6,7 +6,7 @@ export function Card({ className, ...props }: ComponentProps<"div">) {
     <div
       data-slot="card"
       className={cn(
-        "flex flex-col gap-4 rounded-xl border bg-card py-5 text-card-foreground shadow-sm",
+        "flex flex-col gap-3 rounded-lg border border-border bg-card p-4 text-foreground",
         className,
       )}
       {...props}
@@ -14,16 +14,12 @@ export function Card({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-export function CardHeader({ className, ...props }: ComponentProps<"div">) {
-  return <div data-slot="card-header" className={cn("px-5", className)} {...props} />;
-}
-
-export function CardTitle({ className, ...props }: ComponentProps<"h2">) {
+export function CardTitle({ className, ...props }: ComponentProps<"h3">) {
   return (
-    <h2 data-slot="card-title" className={cn("font-semibold leading-none", className)} {...props} />
+    <h3
+      data-slot="card-title"
+      className={cn("font-semibold text-muted-foreground text-sm", className)}
+      {...props}
+    />
   );
-}
-
-export function CardContent({ className, ...props }: ComponentProps<"div">) {
-  return <div data-slot="card-content" className={cn("px-5", className)} {...props} />;
 }

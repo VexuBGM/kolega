@@ -1,12 +1,21 @@
 import { Chat } from "@/features/chat/Chat";
 import { HealthStatus } from "@/features/health/HealthStatus";
+import { Showcase } from "@/features/showcase/Showcase";
+import { ThemeToggle } from "@/features/theme/ThemeToggle";
+
+/** Адресът на страницата с компоненти: образец за вида, не екран на продукта. */
+export const SHOWCASE_PATH = "/komponenti";
 
 export function App() {
+  if (window.location.pathname === SHOWCASE_PATH) {
+    return <Showcase />;
+  }
   return (
     <main className="flex h-dvh flex-col">
-      <h1 className="border-b px-4 py-3 text-center font-semibold text-xl tracking-tight">
-        KOLEGA
-      </h1>
+      <header className="flex items-center justify-between gap-3 border-b px-4 py-2">
+        <h1 className="font-display font-semibold text-lg tracking-tight md:text-xl">KOLEGA</h1>
+        <ThemeToggle />
+      </header>
       <Chat />
       <footer className="flex justify-center border-t p-4">
         <HealthStatus />
