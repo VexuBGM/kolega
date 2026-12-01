@@ -1,0 +1,34 @@
+import { type ModelsConfig, modelsConfigFromEnv } from "./models/config.ts";
+
+export type Env = Record<string, string | undefined>;
+
+export type Config = {
+  port: number;
+  databaseUrl: string;
+  anthropicApiKey: string | undefined;
+  models: ModelsConfig;
+};
+
+/** Без `DATABASE_URL` приложението ползва вградена база в папка `.data`, за да тръгва без Docker. */
+const DEFAULT_DATABASE_URL = "pglite://.data/pglite";
+const DEFAULT_PORT = 3000;
+
+function parsePort(value: string | undefined): number {
+  if (!value) {
+    return DEFAULT_PORT;
+  }
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error(`PORT трябва да е число между 0 и 65535, а е „${value}“.`);
+  }
+  return port;
+}
+
+export function loadConfig(env: Env): Config {
+  return {
+    port: parsePort(env.PORT),
+    databaseUrl: env.DATABASE_URL || DEFAULT_DATABASE_URL,
+    anthropicApiKey: env.KOLEGA_ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY || undefined,
+    models: modelsConfigFromEnv(env),
+  };
+}
