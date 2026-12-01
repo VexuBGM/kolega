@@ -59,10 +59,19 @@ function fakeApi(initial: ChatMessage[]) {
   return { api, streams, stream };
 }
 
+/** Видимият текст: без украсата, скрита за екранни четци (буквата в кръгчето до името). */
+function visibleText(element: HTMLElement) {
+  const copy = element.cloneNode(true) as HTMLElement;
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) {
+    hidden.remove();
+  }
+  return copy.textContent;
+}
+
 function shown() {
   return screen
     .queryAllByTestId("chat-message")
-    .map((element) => [element.getAttribute("data-role"), element.textContent]);
+    .map((element) => [element.getAttribute("data-role"), visibleText(element)]);
 }
 
 function input() {

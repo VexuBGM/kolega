@@ -1,30 +1,21 @@
 import type { ChatMessage, ChatStreamEvent } from "@kolega/shared";
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ChatMessage as ChatBubble } from "@/components/chat/ChatMessage";
+import { Composer } from "@/components/chat/Composer";
+import { Button } from "@/components/ui/button";
 import { t } from "@/i18n/bg";
 import { type ChatApi, chatApi } from "@/lib/chat-api";
-import { cn } from "@/lib/utils";
 
 function Message(props: { from: ChatMessage["role"]; text: string; streaming?: boolean }) {
-  const fromUser = props.from === "user";
   return (
-    <li
-      data-testid="chat-message"
-      data-role={props.from}
-      data-streaming={props.streaming ? "true" : undefined}
-      className={cn("flex max-w-[85%] flex-col gap-1", fromUser ? "self-end" : "self-start")}
-    >
-      {!fromUser && (
-        <span className="font-semibold text-muted-foreground text-xs">{t.chat.kolegaName}</span>
-      )}
-      <p
-        data-testid="chat-message-text"
-        className={cn(
-          "whitespace-pre-wrap break-words rounded-xl px-4 py-2",
-          fromUser ? "bg-foreground text-background" : "border bg-card text-card-foreground",
-        )}
+    <li className="flex flex-col">
+      <ChatBubble
+        author={props.from === "user" ? undefined : t.chat.kolegaName}
+        data-role={props.from}
+        data-streaming={props.streaming ? "true" : undefined}
       >
         {props.text}
-      </p>
+      </ChatBubble>
     </li>
   );
 }
@@ -100,11 +91,7 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
     }
   }
 
-  async function send() {
-    const text = draft.trim();
-    if (text === "" || busy || messages === null) {
-      return;
-    }
+  async function send(text: string) {
     setDraft("");
     setSending(text);
     const reached = await follow((onEvent) => api.send(text, onEvent));
@@ -119,18 +106,6 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
   function retry() {
     if (!busy) {
       void follow((onEvent) => api.retry(onEvent));
-    }
-  }
-
-  function onSubmit(event: FormEvent) {
-    event.preventDefault();
-    void send();
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      void send();
     }
   }
 
@@ -173,36 +148,23 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
         {unanswered && (
           <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 text-destructive">
             <span>{t.chat.replyFailed}</span>
-            <button
-              type="button"
-              onClick={retry}
-              className="rounded-lg border bg-card px-3 py-1 font-semibold text-card-foreground"
-            >
-              {t.chat.retry}
-            </button>
+            <Button onClick={retry}>{t.chat.retry}</Button>
           </div>
         )}
         <div ref={end} />
       </div>
 
-      <form onSubmit={onSubmit} className="flex items-end gap-2 border-t px-4 py-3">
-        <textarea
-          aria-label={t.chat.inputLabel}
+      <div className="border-t px-4 py-3">
+        <Composer
+          multiline
+          label={t.chat.inputLabel}
           placeholder={t.chat.placeholder}
-          rows={2}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={onKeyDown}
-          className="min-w-0 flex-1 resize-none rounded-xl border bg-card px-4 py-2 text-card-foreground"
+          onValueChange={setDraft}
+          onSend={(text) => void send(text)}
+          sendDisabled={busy || messages === null}
         />
-        <button
-          type="submit"
-          disabled={busy || messages === null}
-          className="rounded-xl bg-foreground px-4 py-2 font-semibold text-background disabled:opacity-50"
-        >
-          {t.chat.send}
-        </button>
-      </form>
+      </div>
     </section>
   );
 }
