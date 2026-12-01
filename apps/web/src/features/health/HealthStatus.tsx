@@ -1,6 +1,6 @@
 import type { HealthResponse } from "@kolega/shared";
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardTitle } from "@/components/ui/card";
 import { t } from "@/i18n/bg";
 import { fetchHealth } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -15,7 +15,7 @@ function StatusLine(props: { testId: string; ok: boolean; text: string }) {
     <li className="flex items-center gap-3">
       <span
         aria-hidden="true"
-        className={cn("size-2.5 shrink-0 rounded-full", props.ok ? "bg-success" : "bg-destructive")}
+        className={cn("size-2 shrink-0 rounded-full", props.ok ? "bg-success" : "bg-destructive")}
       />
       <span data-testid={props.testId}>{props.text}</span>
     </li>
@@ -39,10 +39,8 @@ export function HealthStatus({ load = fetchHealth }: { load?: () => Promise<Heal
 
   return (
     <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>{t.health.title}</CardTitle>
-      </CardHeader>
-      <CardContent>
+      <CardTitle>{t.health.title}</CardTitle>
+      <div>
         {state.kind === "checking" && (
           <p role="status" className="text-muted-foreground">
             {t.health.checking}
@@ -63,7 +61,7 @@ export function HealthStatus({ load = fetchHealth }: { load?: () => Promise<Heal
             />
           </ul>
         )}
-      </CardContent>
+      </div>
     </Card>
   );
 }
