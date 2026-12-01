@@ -91,3 +91,5 @@ export const recordChanges = pgTable(
   },
   (table) => [index("record_changes_record_idx").on(table.recordId)],
 );
+
+export * from "./chat-schema.ts";

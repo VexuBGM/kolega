@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
-type ChatMessageProps = {
+type ChatMessageProps = Omit<ComponentProps<"div">, "className"> & {
   /** Името на колегата, който пише. Без него съобщението е на потребителя. */
   author?: string;
   /** Карта под текста, например предложение. */
@@ -10,7 +10,7 @@ type ChatMessageProps = {
   children: ReactNode;
 };
 
-export function ChatMessage({ author, attachment, children }: ChatMessageProps) {
+export function ChatMessage({ author, attachment, children, ...props }: ChatMessageProps) {
   return (
     <div
       data-testid="chat-message"
@@ -19,6 +19,7 @@ export function ChatMessage({ author, attachment, children }: ChatMessageProps) 
         "flex max-w-5/6 flex-col gap-1 md:max-w-3/4",
         author === undefined ? "items-end self-end" : "items-start self-start",
       )}
+      {...props}
     >
       {author !== undefined && (
         <div className="flex items-center gap-2 font-semibold text-muted-foreground text-xs">
@@ -27,8 +28,9 @@ export function ChatMessage({ author, attachment, children }: ChatMessageProps) 
         </div>
       )}
       <div
+        data-testid="chat-message-text"
         className={cn(
-          "rounded-lg border px-3 py-2",
+          "whitespace-pre-wrap break-words rounded-lg border px-3 py-2",
           author === undefined
             ? "border-foreground bg-foreground text-background"
             : "border-border bg-card text-foreground",

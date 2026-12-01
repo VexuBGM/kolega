@@ -29,6 +29,8 @@ export default defineConfig({
       DATABASE_URL: "pglite://memory",
       KOLEGA_ANTHROPIC_API_KEY: "",
       ANTHROPIC_API_KEY: "",
+      // KOLEGA говори с ехо модела: без мрежа и без ключ.
+      KOLEGA_MODEL_KOLEGA: "fake:echo",
     },
   },
 });

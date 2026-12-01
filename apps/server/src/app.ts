@@ -1,9 +1,19 @@
 import type { HealthResponse } from "@kolega/shared";
 import { Hono } from "hono";
+import { chatRoutes } from "./chat/routes.ts";
 import { type Db, pingDatabase } from "./db/client.ts";
+import { DEFAULT_MODELS } from "./models/config.ts";
+import { createModelLayer, defaultProviders, type ModelLayer } from "./models/layer.ts";
 
-export function createApp(deps: { db: Db }) {
+export function createApp(deps: { db: Db; models?: ModelLayer }) {
   const app = new Hono();
+  // Без подаден слой моделите са началните и без ключ: чатът отговаря с грешка, не пада.
+  const models =
+    deps.models ??
+    createModelLayer({
+      models: DEFAULT_MODELS,
+      providers: defaultProviders({ anthropicApiKey: undefined }),
+    });
 
   app.get("/api/health", async (c) => {
     try {
@@ -13,6 +23,8 @@ export function createApp(deps: { db: Db }) {
     }
     return c.json({ server: "ok", database: "ok" } satisfies HealthResponse);
   });
+
+  app.route("/api/chat", chatRoutes({ db: deps.db, models }));
 
   return app;
 }

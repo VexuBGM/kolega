@@ -4,6 +4,7 @@ import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
 import { migrateDatabase, openDatabase } from "./db/client.ts";
 import { LOCAL_OWNER } from "./db/owner.ts";
+import { createModelLayer, defaultProviders } from "./models/layer.ts";
 import { ensureSampleModule } from "./modules/store.ts";
 
 /** С този аргумент `pnpm dev` пуска сървъра с примерния модул. */
@@ -28,7 +29,11 @@ export async function startServer(
     await ensureSampleModule(database.db, LOCAL_OWNER);
   }
 
-  const app = createApp({ db: database.db });
+  const models = createModelLayer({
+    models: config.models,
+    providers: defaultProviders({ anthropicApiKey: config.anthropicApiKey }),
+  });
+  const app = createApp({ db: database.db, models });
   const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
     const started = serve({ fetch: app.fetch, port: config.port }, () => resolve(started));
   });

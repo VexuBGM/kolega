@@ -1,3 +1,4 @@
+import { Chat } from "@/features/chat/Chat";
 import { HealthStatus } from "@/features/health/HealthStatus";
 import { Showcase } from "@/features/showcase/Showcase";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
@@ -10,10 +11,15 @@ export function App() {
     return <Showcase />;
   }
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 p-4">
-      <h1 className="font-display font-semibold text-xl tracking-tight">KOLEGA</h1>
-      <HealthStatus />
-      <ThemeToggle />
+    <main className="flex h-dvh flex-col">
+      <header className="flex items-center justify-between gap-3 border-b px-4 py-2">
+        <h1 className="font-display font-semibold text-lg tracking-tight md:text-xl">KOLEGA</h1>
+        <ThemeToggle />
+      </header>
+      <Chat />
+      <footer className="flex justify-center border-t p-4">
+        <HealthStatus />
+      </footer>
     </main>
   );
 }
