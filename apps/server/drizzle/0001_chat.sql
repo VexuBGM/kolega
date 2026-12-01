@@ -6,4 +6,11 @@ CREATE TABLE "chat_messages" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "user_settings" (
+	"owner_id" text NOT NULL,
+	"key" text NOT NULL,
+	"value" text NOT NULL,
+	CONSTRAINT "user_settings_owner_id_key_pk" PRIMARY KEY("owner_id","key")
+);
+--> statement-breakpoint
 CREATE INDEX "chat_messages_owner_idx" ON "chat_messages" USING btree ("owner_id","id");

@@ -40,6 +40,7 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
   const [streaming, setStreaming] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<"load" | "send" | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -56,7 +57,18 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: превърта при всяка промяна на разговора
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
-  }, [messages, sending, streaming, busy]);
+  }, [messages, sending, streaming, busy, failure]);
+
+  // Краят остава на екрана и когато мястото за разговора се смали (клавиатура на телефон).
+  useEffect(() => {
+    const list = scroller.current;
+    if (!list || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(() => end.current?.scrollIntoView({ block: "end" }));
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, []);
 
   /** Води един отговор от сървъра. Връща дали съобщението на потребителя е на сигурно място. */
   async function follow(start: (onEvent: (event: ChatStreamEvent) => void) => Promise<void>) {
@@ -130,7 +142,7 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
       aria-label={t.chat.title}
       className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col"
     >
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {messages === null && failure !== "load" && (
           <p role="status" className="text-muted-foreground">
             {t.chat.loading}

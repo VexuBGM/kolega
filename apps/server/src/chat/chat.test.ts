@@ -2,7 +2,7 @@ import type { ChatHistoryResponse, ChatStreamEvent } from "@kolega/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
-import { appMeta, chatMessages } from "../db/schema.ts";
+import { chatMessages, userSettings } from "../db/schema.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeAnswer, type FakeCall } from "../models/fake.ts";
 import { createModelLayer } from "../models/layer.ts";
@@ -234,17 +234,19 @@ describe("чат с KOLEGA", () => {
       expect(DEFAULT_VOICE).toContain("„ти“");
     });
 
-    it("гласът е настройка в базата, не текст в кода", async () => {
+    it("гласът е настройка на потребителя в базата, не текст в кода", async () => {
       const { app, calls } = appWith(["Добър ден!"]);
-      await database.db
-        .insert(appMeta)
-        .values({ key: VOICE_SETTING, value: "Говори на „Вие“, официално." });
+      await database.db.insert(userSettings).values([
+        { ownerId: DEFAULT_OWNER_ID, key: VOICE_SETTING, value: "Говори на „Вие“, официално." },
+        { ownerId: "друг", key: VOICE_SETTING, value: "Говори на шега." },
+      ]);
 
       await events(await send(app, "Здравейте"));
 
       const system = String(calls[0]?.options.prompt[0]?.content);
       expect(system).toContain("Говори на „Вие“, официално.");
       expect(system).not.toContain(DEFAULT_VOICE);
+      expect(system).not.toContain("Говори на шега.");
     });
 
     it("KOLEGA отговаря сам: без tools и без принудително извикване", async () => {

@@ -50,7 +50,7 @@ export function chatRoutes(deps: { db: Db; models: ModelLayer }) {
       try {
         const [history, voice] = await Promise.all([
           listMessages(deps.db, ownerId),
-          loadVoice(deps.db),
+          loadVoice(deps.db, ownerId),
         ]);
         const pending: Promise<void>[] = [];
         const reply = await runAgent({
