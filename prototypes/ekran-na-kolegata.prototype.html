@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ПРОТОТИП: екранът на един колега</title>
+<!--
+  ПРОТОТИП ЗА ИЗХВЪРЛЯНЕ. Не е код на приложението.
+  Въпрос: как стоят заедно чатът, статистиките и панелът на един колега?
+  Три варианта, превключват се от лентата горе, със стрелките ← → или с ?variant=A|B|C.
+    A „Разделено“: чатът е отделно, статистиките са отделен раздел до панела.
+    B „Таблото отпред“: екранът е таблото, статистиките са част от панела, чатът е закачен отстрани/отдолу.
+    C „Слято“: всичко е в един разговор, статистиките са и лента над чата, и в панела.
+  Всичко е измислено, AI не участва. Блоковете са само от каталога (#37).
+-->
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600&display=swap');
+
+/* ============ TOKENS (стават design tokens в Tailwind/shadcn) ============ */
+.device {
+  /* цвят, светла тема (от логото: крем, мастило, оранжево) */
+  --background: #F5F0E6;
+  --surface: #FBF8F2;          /* странични зони */
+  --card: #FFFFFF;
+  --foreground: #15131A;
+  --muted: #ECE6D9;
+  --muted-foreground: #615C55;
+  --border: #DED6C6;
+  --primary: #FF5A36;          /* запълване: бутони, графики */
+  --primary-foreground: #15131A;
+  --primary-text: #B8330F;     /* оранжев текст върху светъл фон */
+  --primary-soft: #FFE6DD;
+  --success: #1F7A4D;
+  --success-soft: #DDF1E5;
+  --destructive: #B3261E;
+  --bubble-me: #15131A;
+  --bubble-me-foreground: #F5F0E6;
+  --overlay: rgba(21, 19, 26, .4);
+  --shadow: 0 8px 30px rgba(21, 19, 26, .10);
+  /* аватари на колегите */
+  --av-kolega: #FF5A36; --av-trener: #2F6FDE; --av-schet: #1F7A4D; --av-org: #8A4FD3;
+  /* шрифт */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Unbounded", system-ui, sans-serif;
+  --text-xs: 12px; --text-sm: 13px; --text-base: 15px; --text-lg: 18px; --text-xl: 28px; --text-2xl: 40px;
+  /* отстояния */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+  /* закръгляне */
+  --radius: 14px; --radius-sm: 8px; --radius-full: 999px;
+  /* подредба */
+  --sidebar-w: 240px; --pane-w: 460px; --dock-w: 380px; --rail-w: 64px; --chat-max: 680px; --control-h: 44px;
+}
+.device[data-theme="dark"] {
+  --background: #15131A;
+  --surface: #1B1921;
+  --card: #221F29;
+  --foreground: #F5F0E6;
+  --muted: #2C2934;
+  --muted-foreground: #A9A39A;
+  --border: #37333F;
+  --primary: #FF5A36;
+  --primary-foreground: #15131A;
+  --primary-text: #FF8A6E;
+  --primary-soft: #3A211B;
+  --success: #5FC595;
+  --success-soft: #1B3328;
+  --destructive: #F2877F;
+  --bubble-me: #F5F0E6;
+  --bubble-me-foreground: #15131A;
+  --overlay: rgba(0, 0, 0, .55);
+  --shadow: 0 8px 30px rgba(0, 0, 0, .45);
+}
+/* всеки вариант пипа само няколко tokens */
+.device[data-variant="A"] { --radius: 10px; }
+.device[data-variant="B"] { --radius: 18px; }
+.device[data-variant="C"] { --radius: 14px; }
+
+/* ============ рамка на прототипа (не е част от дизайна) ============ */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: #d9d9de; font: 14px/1.4 system-ui, sans-serif; color: #111; }
+.chrome { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: center; padding: 6px 10px; background: #111; color: #fff; }
+.chrome .tag { background: #ffb020; color: #111; border-radius: 4px; padding: 1px 6px; font-size: 11px; font-weight: 700; }
+.chrome .grp { display: flex; align-items: center; border: 1px solid #555; border-radius: 999px; overflow: hidden; }
+.chrome button { font: inherit; color: #fff; background: none; border: 0; padding: 5px 10px; cursor: pointer; }
+.chrome button.on { background: #fff; color: #111; }
+.chrome .label { padding: 0 8px; min-width: 150px; text-align: center; font-weight: 600; }
+.chrome .why { flex-basis: 100%; text-align: center; font-size: 12px; color: #bbb; }
+.stage { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.device { container: app / inline-size; background: var(--background); color: var(--foreground); font: var(--text-base)/1.5 var(--font-sans); overflow: hidden; }
+.stage[data-device="phone"] .device { width: 390px; border-radius: 28px; box-shadow: 0 0 0 8px #111, 0 20px 50px rgba(0,0,0,.3); }
+.stage[data-device="laptop"] .device { width: 1280px; border-radius: 10px; box-shadow: 0 0 0 6px #111, 0 20px 50px rgba(0,0,0,.3); }
+.stage[data-device="auto"] .device { width: 100%; height: 100%; }
+
+/* ============ общи елементи ============ */
+.lay { position: relative; height: 100%; display: flex; overflow: hidden; }
+.lay button, .lay input, .lay select { font: inherit; color: inherit; }
+.lay button { cursor: pointer; }
+.col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.grow { flex: 1; min-width: 0; min-height: 0; }
+.scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.only-laptop { display: none !important; }
+.logo { font: 600 var(--text-lg) var(--font-display); letter-spacing: -.02em; display: flex; align-items: center; }
+.logo i { display: inline-block; width: .72em; height: .72em; margin: 0 .1em; border-radius: 50% 50% 50% 10%; background: var(--primary); }
+.av { width: 32px; height: 32px; flex: none; border-radius: var(--radius-full); display: grid; place-items: center; color: #fff; font: 600 var(--text-sm) var(--font-display); }
+.av.sm { width: 24px; height: 24px; font-size: 10px; }
+.av.k { background: var(--av-kolega); color: var(--primary-foreground); } .av.t { background: var(--av-trener); } .av.s { background: var(--av-schet); } .av.o { background: var(--av-org); }
+.hdr { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border); min-height: 60px; }
+.hdr .ttl { font-weight: 650; line-height: 1.2; } .hdr .sub { font-size: var(--text-xs); color: var(--muted-foreground); }
+.hdr .sp { margin-left: auto; }
+.btn { height: var(--control-h); padding: 0 var(--s4); border-radius: var(--radius); border: 1px solid var(--border); background: var(--card); font-weight: 600; white-space: nowrap; }
+.btn.pri { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.btn.ghost { background: none; border-color: transparent; padding: 0 var(--s2); }
+.btn.sm { height: 36px; padding: 0 var(--s3); font-size: var(--text-sm); }
+.seg { display: flex; background: var(--muted); border-radius: var(--radius); padding: 3px; gap: 2px; }
+.seg button { flex: 1; height: 36px; border: 0; background: none; border-radius: calc(var(--radius) - 3px); font-weight: 600; font-size: var(--text-sm); color: var(--muted-foreground); padding: 0 var(--s3); }
+.seg button.on { background: var(--card); color: var(--foreground); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s4); }
+.card h4 { margin: 0 0 var(--s3); font-size: var(--text-sm); font-weight: 600; color: var(--muted-foreground); }
+.stack { display: flex; flex-direction: column; gap: var(--s4); }
+.pad { padding: var(--s4); }
+
+/* чат */
+.chat { padding: var(--s4); display: flex; flex-direction: column; gap: var(--s4); }
+.msg { display: flex; flex-direction: column; gap: var(--s1); max-width: 86%; align-items: flex-start; }
+.msg.me { align-self: flex-end; align-items: flex-end; }
+.msg .from { display: flex; align-items: center; gap: var(--s2); font-size: var(--text-xs); font-weight: 650; color: var(--muted-foreground); }
+.msg .body { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s2) var(--s3); }
+.msg.me .body { background: var(--bubble-me); color: var(--bubble-me-foreground); border-color: var(--bubble-me); }
+.msg .card { width: 100%; min-width: 250px; }
+.divider { align-self: center; font-size: var(--text-xs); color: var(--muted-foreground); background: var(--muted); border-radius: var(--radius-full); padding: 2px var(--s3); }
+.chip { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--text-sm); background: var(--success-soft); color: var(--success); border-radius: var(--radius-full); padding: 2px var(--s3); font-weight: 600; }
+.prop .k { font-size: var(--text-xs); color: var(--muted-foreground); }
+.prop .what { font-weight: 650; margin: var(--s1) 0 var(--s3); }
+.prop .acts { display: flex; gap: var(--s2); } .prop .acts .btn { flex: 1; }
+.composer { display: flex; gap: var(--s2); padding: var(--s3) var(--s4) var(--s4); }
+.composer .inp { flex: 1; height: var(--control-h); display: flex; align-items: center; padding: 0 var(--s4); border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--card); color: var(--muted-foreground); }
+.composer .send { width: var(--control-h); height: var(--control-h); border-radius: var(--radius-full); border: 0; background: var(--primary); color: var(--primary-foreground); font-weight: 700; }
+
+/* блокове от каталога */
+.nums { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--s3); }
+.num { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s3) var(--s4); }
+.num .l { font-size: var(--text-xs); color: var(--muted-foreground); }
+.num .v { font: 600 var(--text-xl)/1.2 var(--font-display); letter-spacing: -.02em; }
+.num .v small { font: 500 var(--text-sm) var(--font-sans); color: var(--muted-foreground); letter-spacing: 0; }
+.num .d { font-size: var(--text-xs); color: var(--success); font-weight: 600; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart .grid { stroke: var(--border); stroke-width: 1; }
+.chart .line { fill: none; stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart .area { fill: var(--primary-soft); }
+.chart .dot { fill: var(--card); stroke: var(--primary); stroke-width: 2.5; }
+.chart .bar { fill: var(--primary); } .chart .bar.old { fill: var(--primary-soft); stroke: var(--primary); stroke-width: 1; }
+.chart text { fill: var(--muted-foreground); font-size: 10px; } .chart text.val { fill: var(--foreground); font-weight: 700; font-size: 11px; }
+.prog .row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
+.prog .row b { font-weight: 650; } .prog .row span { font-size: var(--text-sm); color: var(--muted-foreground); }
+.prog .track { height: 10px; background: var(--muted); border-radius: var(--radius-full); margin-top: var(--s2); overflow: hidden; }
+.prog .track i { display: block; height: 100%; background: var(--primary); border-radius: var(--radius-full); }
+.tbl { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.tbl th { text-align: left; font-weight: 600; color: var(--muted-foreground); font-size: var(--text-xs); padding: var(--s2); border-bottom: 1px solid var(--border); }
+.tbl td { padding: var(--s3) var(--s2); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl tr.new td { background: var(--success-soft); }
+.form { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+.form label { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--text-xs); color: var(--muted-foreground); font-weight: 600; }
+.form label.w { grid-column: 1 / -1; }
+.form input, .form select { height: var(--control-h); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); padding: 0 var(--s3); font-size: var(--text-base); width: 100%; min-width: 0; }
+.form .btn { grid-column: 1 / -1; }
+
+/* списък с колеги */
+.nav { display: flex; flex-direction: column; gap: var(--s1); }
+.nav button { display: flex; align-items: center; gap: var(--s3); width: 100%; text-align: left; border: 0; background: none; padding: var(--s2) var(--s3); border-radius: var(--radius); min-height: var(--control-h); }
+.nav button.on { background: var(--muted); font-weight: 650; }
+.nav button small { display: block; color: var(--muted-foreground); font-size: var(--text-xs); font-weight: 400; }
+.nav .new { color: var(--muted-foreground); }
+.nav hr { border: 0; border-top: 1px solid var(--border); margin: var(--s2) 0; width: 100%; }
+
+/* ============ ВАРИАНТ A: Разделено ============ */
+.A .side { position: absolute; inset: 0 auto 0 0; width: 280px; z-index: 5; background: var(--surface); border-right: 1px solid var(--border); padding: var(--s4); gap: var(--s4); transform: translateX(-100%); transition: transform .2s; }
+.A.drawer .side { transform: none; box-shadow: var(--shadow); }
+.A .scrim { display: none; position: absolute; inset: 0; background: var(--overlay); z-index: 4; }
+.A.drawer .scrim { display: block; }
+.A .tabs3 { padding: var(--s2) var(--s4); border-bottom: 1px solid var(--border); }
+.A .right { display: none; }
+.A[data-tab="stats"] .chatarea, .A[data-tab="panel"] .chatarea { display: none; }
+.A[data-tab="stats"] .right, .A[data-tab="panel"] .right { display: flex; flex: 1; }
+.A .right .rtabs { display: none; }
+.A.home .tabs3 { display: none; }
+
+/* ============ ВАРИАНТ B: Таблото отпред ============ */
+.B { flex-direction: column; }
+.B .topnav .tabs { display: none; }
+.B .dash { padding: var(--s4) var(--s4) 96px; }
+.B .hero { background: var(--foreground); color: var(--background); border-radius: var(--radius); padding: var(--s5); }
+.B .hero .l { font-size: var(--text-sm); opacity: .75; }
+.B .hero .v { font: 600 var(--text-2xl)/1.1 var(--font-display); letter-spacing: -.03em; margin: var(--s1) 0 var(--s3); }
+.B .hero .v small { font: 500 var(--text-base) var(--font-sans); opacity: .75; letter-spacing: 0; }
+.B .hero .track { height: 10px; background: color-mix(in srgb, var(--background) 22%, transparent); border-radius: var(--radius-full); overflow: hidden; }
+.B .hero .track i { display: block; height: 100%; background: var(--primary); border-radius: var(--radius-full); }
+.B .hero .f { display: flex; justify-content: space-between; font-size: var(--text-sm); margin-top: var(--s2); opacity: .85; }
+.B .sec { display: flex; align-items: center; justify-content: space-between; margin-top: var(--s2); }
+.B .sec h3 { margin: 0; font: 600 var(--text-lg) var(--font-display); letter-spacing: -.02em; }
+.B .chatbar { position: absolute; left: var(--s3); right: var(--s3); bottom: var(--s3); z-index: 3; display: flex; align-items: center; gap: var(--s3); text-align: left; padding: var(--s3) var(--s4); background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.B .chatbar .tx { flex: 1; min-width: 0; } .B .chatbar .tx b { display: block; font-size: var(--text-xs); color: var(--muted-foreground); }
+.B .chatbar .tx span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.B .chatbar .go { color: var(--primary-text); font-weight: 700; }
+.B .dock { position: absolute; left: 0; right: 0; bottom: 0; height: 86%; z-index: 6; background: var(--surface); border-radius: var(--radius) var(--radius) 0 0; box-shadow: var(--shadow); transform: translateY(105%); transition: transform .22s; }
+.B.chat-open .dock { transform: none; }
+.B .scrim { display: none; position: absolute; inset: 0; background: var(--overlay); z-index: 5; }
+.B.chat-open .scrim { display: block; }
+.B .kcards { display: grid; grid-template-columns: 1fr; gap: var(--s3); }
+.B .kcard { display: flex; flex-direction: column; gap: var(--s2); text-align: left; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s4); }
+.B .kcard .top { display: flex; align-items: center; gap: var(--s2); font-weight: 650; }
+.B .kcard .v { font: 600 var(--text-xl)/1.2 var(--font-display); letter-spacing: -.02em; }
+.B .kcard .v small { font: 500 var(--text-sm) var(--font-sans); color: var(--muted-foreground); letter-spacing: 0; }
+.B .kcard .n { font-size: var(--text-sm); color: var(--muted-foreground); }
+.B .kcard.new { border-style: dashed; background: none; color: var(--muted-foreground); align-items: center; justify-content: center; min-height: 80px; }
+.B h2 { margin: 0; font: 600 var(--text-xl)/1.2 var(--font-display); letter-spacing: -.02em; }
+.B h2 + p { margin: var(--s1) 0 0; color: var(--muted-foreground); }
+
+/* ============ ВАРИАНТ C: Слято ============ */
+.C .rail { display: none; }
+.C .who { display: flex; gap: var(--s2); padding: var(--s2) var(--s4); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border); }
+.C .who button { display: flex; align-items: center; gap: var(--s2); flex: none; height: 36px; padding: 0 var(--s3) 0 var(--s1); border-radius: var(--radius-full); border: 1px solid var(--border); background: none; font-size: var(--text-sm); font-weight: 600; }
+.C .who button.on { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+.C .strip { margin: var(--s3) var(--s4) 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+.C .strip .sum { display: flex; align-items: center; width: 100%; border: 0; background: none; padding: var(--s2) var(--s3); gap: var(--s3); text-align: left; min-height: var(--control-h); }
+.C .strip .sum div { flex: 1; min-width: 0; } .C .strip .sum b { font: 600 var(--text-base) var(--font-display); display: block; letter-spacing: -.02em; white-space: nowrap; }
+.C .strip .sum span { font-size: var(--text-xs); color: var(--muted-foreground); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.C .strip .sum em { font-style: normal; color: var(--muted-foreground); flex: none; }
+.C .strip .more { display: none; padding: 0 var(--s3) var(--s3); }
+.C.stats-open .strip .more { display: block; }
+.C .chat { width: 100%; max-width: var(--chat-max); margin: 0 auto; }
+.C .composer { width: 100%; max-width: var(--chat-max); margin: 0 auto; }
+.C .msg:not(.me) { max-width: 100%; }
+.C .msg:not(.me) .body { background: none; border: 0; padding: 0; }
+.C .msg .card { align-self: stretch; }
+.C .canvas { position: absolute; inset: 0; z-index: 6; background: var(--surface); transform: translateX(100%); transition: transform .22s; }
+.C.panel-open .canvas { transform: none; }
+.C .openp { margin-top: var(--s3); width: 100%; }
+
+/* ============ ЛАПТОП (ширина на приложението ≥ 900 px) ============ */
+@container app (min-width: 900px) {
+  .only-laptop { display: revert !important; }
+  .only-phone { display: none !important; }
+  .nums { grid-template-columns: repeat(4, 1fr); }
+  .msg { max-width: 72%; }
+
+  .A .side { position: static; transform: none; width: var(--sidebar-w); flex: none; box-shadow: none; }
+  .A .scrim { display: none !important; }
+  .A .tabs3 { display: none; }
+  .A main { display: grid; grid-template-columns: minmax(0, 1fr) var(--pane-w); grid-template-rows: auto minmax(0, 1fr); }
+  .A.home main { grid-template-columns: minmax(0, 1fr); }
+  .A main > .hdr { grid-column: 1; }
+  .A .chatarea { display: flex !important; grid-column: 1; grid-row: 2; }
+  .A .right { display: flex !important; grid-column: 2; grid-row: 1 / 3; border-left: 1px solid var(--border); background: var(--surface); }
+  .A.home .right { display: none !important; }
+  .A.home .chat, .A.home .composer { width: 100%; max-width: var(--chat-max); margin: 0 auto; }
+  .A .right .rtabs { display: block; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border); min-height: 60px; }
+  .A .right .nums { grid-template-columns: repeat(2, 1fr); }
+
+  .B .topnav .tabs { display: flex; gap: var(--s1); margin-left: var(--s5); }
+  .B .topnav .tabs button { display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s3); border: 0; background: none; border-radius: var(--radius-full); font-weight: 600; color: var(--muted-foreground); }
+  .B .topnav .tabs button.on { background: var(--muted); color: var(--foreground); }
+  .B .bbody { flex-direction: row !important; }
+  .B .dash { padding: var(--s6); }
+  .B .dash > .stack { max-width: 800px; margin: 0 auto; }
+  .B .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); align-items: start; }
+  .B .kcards { grid-template-columns: repeat(2, 1fr); }
+  .B .chatbar, .B .scrim { display: none !important; }
+  .B .dock { position: static; transform: none; height: auto; width: var(--dock-w); flex: none; border-radius: 0; box-shadow: none; border-left: 1px solid var(--border); }
+  .B .dock .msg { max-width: 92%; }
+
+  .C .rail { display: flex; flex-direction: column; align-items: center; gap: var(--s3); width: var(--rail-w); flex: none; padding: var(--s4) 0; border-right: 1px solid var(--border); background: var(--surface); }
+  .C .rail button { border: 0; background: none; padding: 3px; border-radius: var(--radius-full); border: 2px solid transparent; }
+  .C .rail button.on { border-color: var(--foreground); }
+  .C .rail .av { width: 36px; height: 36px; }
+  .C .who { display: none; }
+  .C .strip { width: calc(100% - 2 * var(--s4)); max-width: calc(var(--chat-max) - 2 * var(--s4)); margin-left: auto; margin-right: auto; }
+  .C .canvas { position: static; transform: none; width: 0; flex: none; overflow: hidden; border-left: 0 solid var(--border); transition: width .22s; }
+  .C.panel-open .canvas { width: 520px; border-left-width: 1px; }
+  .C .canvas > * { width: 520px; }
+  .C .canvas .nums { grid-template-columns: repeat(2, 1fr); }
+}
+</style>
+</head>
+<body>
+<div class="chrome">
+  <span class="tag">ПРОТОТИП</span>
+  <div class="grp"><button id="prev">←</button><span class="label" id="vlabel"></span><button id="next">→</button></div>
+  <div class="grp" id="devs"><button data-d="phone">Телефон 390</button><button data-d="laptop">Лаптоп 1280</button><button data-d="auto">Цял екран</button></div>
+  <div class="grp" id="themes"><button data-t="light">Светла</button><button data-t="dark">Тъмна</button></div>
+  <div class="why" id="why"></div>
+</div>
+<div class="stage" id="stage"><div class="device" id="device"></div></div>
+
+<script>
+const VARIANTS = {
+  A: ['Разделено', 'Чатът е отделно. Статистиките са отделен раздел до панела.'],
+  B: ['Таблото отпред', 'Екранът на колегата е таблото му. Статистиките са част от панела, чатът е закачен отдолу или отстрани.'],
+  C: ['Слято', 'Всичко е в един разговор. Статистиките са лента над чата и ги има пак в панела, който се отваря от чата.'],
+};
+const q = new URLSearchParams(location.search);
+const S = {
+  variant: VARIANTS[q.get('variant')] ? q.get('variant') : 'A',
+  screen: q.get('screen') === 'trener' ? 'trener' : 'home',
+  theme: q.get('theme') === 'dark' ? 'dark' : 'light',
+  device: q.get('device') || (innerWidth < 700 ? 'auto' : 'laptop'),
+  tab: 'chat', drawer: false, chatOpen: false, panelOpen: false, statsOpen: false, formOpen: false,
+  proposal: null, week: 18.4, count: 11, added: false,
+  workouts: [
+    ['30.11', 'Дълго бягане', 7.5, '46:30', '6:12'],
+    ['28.11', 'Интервали', 5.0, '29:10', '5:50'],
+    ['26.11', 'Леко бягане', 5.9, '37:05', '6:17'],
+    ['24.11', 'Силова', null, '40:00', null],
+    ['23.11', 'Леко бягане', 6.0, '37:50', '6:18'],
+    ['21.11', 'Дълго бягане', 7.0, '44:20', '6:20'],
+  ],
+};
+const WEEKS = [['5.10', 9.5], ['12.10', 12.0], ['19.10', 11.2], ['26.10', 14.8], ['2.11', 13.0], ['9.11', 16.5], ['16.11', 15.4], ['23.11', 16.9]];
+const WHO = { k: ['KOLEGA', 'К', 'Главен колега'], t: ['Треньор', 'Т', 'Бягане и форма'], s: ['Счетоводител', 'С', 'Разходи и бюджет'], o: ['Организатор', 'О', 'График и задачи'] };
+const bg = n => n.toFixed(1).replace('.', ',');
+const av = (w, sm) => `<span class="av ${w}${sm ? ' sm' : ''}">${WHO[w][1]}</span>`;
+const logo = () => `<span class="logo">к<i></i>лега</span>`;
+
+/* ---------- блокове от каталога ---------- */
+function nums(n) {
+  const all = [
+    ['Последни 7 дни', bg(S.week), 'км', '+1,5 км спрямо предните'],
+    ['Тренировки за 30 дни', S.count, '', '+2'],
+    ['Средно темпо', '6:09', 'мин/км', 'с 8 сек по-бързо'],
+    ['Седмици поред', 8, '', 'най-дългата ти серия'],
+  ];
+  return `<div class="nums">${all.slice(0, n || 4).map(c => `<div class="num"><div class="l">${c[0]}</div><div class="v">${c[1]} <small>${c[2]}</small></div><div class="d">${c[3]}</div></div>`).join('')}</div>`;
+}
+function lineChart() {
+  const x = i => 24 + i * 40, y = v => 120 - (v - 5) / 15 * 100;
+  const pts = WEEKS.map((w, i) => `${x(i)},${y(w[1])}`).join(' ');
+  return `<div class="card chart"><h4>Километри по седмици</h4><svg viewBox="0 0 328 146">
+    ${[5, 10, 15, 20].map(v => `<line class="grid" x1="24" x2="316" y1="${y(v)}" y2="${y(v)}"/><text x="0" y="${y(v) + 3}">${v}</text>`).join('')}
+    <polygon class="area" points="24,120 ${pts} ${x(7)},120"/><polyline class="line" points="${pts}"/>
+    ${WEEKS.map((w, i) => `<circle class="dot" cx="${x(i)}" cy="${y(w[1])}" r="3.5"/><text x="${x(i)}" y="138" text-anchor="middle">${w[0]}</text>`).join('')}
+    <text class="val" x="${x(7)}" y="${y(16.9) - 9}" text-anchor="end">16,9 км</text></svg></div>`;
+}
+function barChart() {
+  const y = v => 120 - v / 20 * 100;
+  return `<div class="card chart"><h4>Километри по седмици</h4><svg viewBox="0 0 328 146">
+    ${[0, 10, 20].map(v => `<line class="grid" x1="24" x2="320" y1="${y(v)}" y2="${y(v)}"/><text x="0" y="${y(v) + 3}">${v}</text>`).join('')}
+    ${WEEKS.map((w, i) => `<rect class="bar${i < 7 ? ' old' : ''}" x="${30 + i * 36}" y="${y(w[1])}" width="24" height="${120 - y(w[1])}" rx="4"/><text x="${42 + i * 36}" y="138" text-anchor="middle">${w[0]}</text>`).join('')}
+    <text class="val" x="${42 + 7 * 36}" y="${y(16.9) - 6}" text-anchor="middle">16,9</text></svg></div>`;
+}
+function progress() {
+  return `<div class="card prog"><h4>Цел</h4><div class="row"><b>10 км без спиране до 20 декември</b><span>75%</span></div><div class="track"><i style="width:75%"></i></div><div class="row" style="margin-top:var(--s2)"><span>Най-дълго досега: 7,5 км</span><span>остават 19 дни</span></div></div>`;
+}
+function table(limit, bare) {
+  const rows = S.workouts.slice(0, limit || 99).map((w, i) => `<tr class="${S.added && i === 0 ? 'new' : ''}"><td>${w[0]}</td><td>${w[1]}</td><td class="r">${w[2] == null ? '–' : bg(w[2])}</td><td class="r">${w[3]}</td><td class="r">${w[4] || '–'}</td></tr>`).join('');
+  const t = `<div class="scroll" style="overflow-x:auto"><table class="tbl"><tr><th>Дата</th><th>Вид</th><th class="r">Км</th><th class="r">Време</th><th class="r">Темпо</th></tr>${rows}</table></div>`;
+  return bare ? t : `<div class="card"><h4>Тренировки</h4>${t}</div>`;
+}
+function form() {
+  return `<div class="card"><h4>Нова тренировка</h4><form class="form" data-act="add">
+    <label>Дата<input name="d" value="01.12"></label>
+    <label>Вид<select name="k"><option>Леко бягане</option><option>Дълго бягане</option><option>Интервали</option><option>Силова</option></select></label>
+    <label>Километри<input name="km" value="5,0" inputmode="decimal"></label>
+    <label>Време<input name="t" value="31:00"></label>
+    <label class="w">Бележка<input name="n" placeholder="Как мина?"></label>
+    <button class="btn pri">Запиши тренировка</button></form></div>`;
+}
+const statsBlocks = n => nums(n) + lineChart() + progress();
+const panelBlocks = () => table() + form();
+
+/* ---------- чат ---------- */
+const m = (w, html) => w === 'me' ? `<div class="msg me"><div class="body">${html}</div></div>` : `<div class="msg"><div class="from">${av(w, 1)}${WHO[w][0]}</div>${html}</div>`;
+const tx = t => `<div class="body">${t}</div>`;
+function homeChat() {
+  return m('k', tx('Добро утро. Днес имаш леко бягане по план при Треньора, а Счетоводителят чака две касови бележки от вчера.')) +
+    m('me', 'Искам да запиша вчерашното бягане.') +
+    m('k', tx('Това е за Треньора. Предавам му разговора.') + `<button class="btn pri sm" data-go="trener">Към Треньора →</button>`);
+}
+function proposal() {
+  const st = S.proposal;
+  return `<div class="card prop"><div class="k">Предложение към ${av('o', 1).replace('class="av', 'style="display:inline-grid;vertical-align:middle" class="av')} Организатора</div>
+    <div class="what">Дълго бягане, 8 км<br>неделя, 6 декември, 9:00</div>
+    ${st ? `<span class="chip" ${st === 'no' ? 'style="background:var(--muted);color:var(--muted-foreground)"' : ''}>${st === 'yes' ? '✓ Прието, добавено е в графика' : 'Отказано'}</span>`
+      : `<div class="acts"><button class="btn pri" data-prop="yes">Приеми</button><button class="btn" data-prop="no">Откажи</button></div>`}</div>`;
+}
+function trenerChat(inline) {
+  return (S.variant === 'C' ? `<div style="opacity:.55;display:contents">${m('me', 'Искам да запиша вчерашното бягане.')}${m('k', tx('Това е за Треньора. Предавам му разговора.'))}</div>` : '') +
+    `<div class="divider">KOLEGA предаде разговора на Треньора</div>` +
+    m('t', tx('Здравей. Колко бяга вчера и за колко време?')) +
+    m('me', '7,5 км за 46:30. Накрая беше тежко.') +
+    m('t', tx('Записах го. Това е най-дългото ти бягане досега и вече си на 75% от целта.') + `<span class="chip">✓ Записано: Дълго бягане · 7,5 км · 46:30</span>` +
+      (inline ? `<div class="card"><h4>Последни тренировки</h4>${table(3, true)}<button class="btn sm openp" data-act="panel">Отвори панела →</button></div>` : '')) +
+    m('me', 'Кога да е следващото дълго?') +
+    m('t', tx('В неделя, 8 км с леко темпо. Да го сложа ли в графика ти?') + proposal()) +
+    (S.added ? m('t', tx('Видях новата тренировка от панела. Браво!')) : '');
+}
+const composer = w => `<div class="composer"><div class="inp">Пиши на ${w === 'k' ? 'KOLEGA' : 'Треньора'}…</div><button class="send">↑</button></div>`;
+function navList() {
+  const it = (w, scr, note) => `<button class="${(scr === S.screen) ? 'on' : ''}" ${scr ? `data-go="${scr}"` : ''}>${av(w)}<span>${WHO[w][0]}<small>${note}</small></span></button>`;
+  return `<div class="nav">${it('k', 'home', 'Главен колега')}<hr>${it('t', 'trener', 'Записах го. Това е най-дългото…')}${it('s', '', '2 бележки чакат')}${it('o', '', '3 събития днес')}<button class="new"><span class="av" style="background:var(--muted);color:var(--muted-foreground)">+</span>Нов колега</button></div>`;
+}
+
+/* ---------- ВАРИАНТ A ---------- */
+function A() {
+  const home = S.screen === 'home', w = home ? 'k' : 't';
+  const rt = S.tab === 'panel' ? 'panel' : 'stats';
+  return `<div class="lay A ${home ? 'home' : ''} ${S.drawer ? 'drawer' : ''}" data-tab="${home ? 'chat' : S.tab}">
+    <div class="scrim" data-act="drawer"></div>
+    <aside class="side col">${logo()}${navList()}</aside>
+    <main class="col grow">
+      <div class="hdr">
+        ${home ? `<button class="btn ghost only-phone" data-act="drawer">☰</button>` : `<button class="btn ghost only-phone" data-go="home">‹ KOLEGA</button>`}
+        ${av(w)}<div><div class="ttl">${WHO[w][0]}</div><div class="sub">${WHO[w][2]}</div></div>
+        ${home ? '' : `<button class="btn ghost sp only-phone" data-act="drawer">☰</button>`}
+      </div>
+      <div class="tabs3"><div class="seg">${[['chat', 'Чат'], ['stats', 'Статистики'], ['panel', 'Панел']].map(t => `<button class="${S.tab === t[0] ? 'on' : ''}" data-tab="${t[0]}">${t[1]}</button>`).join('')}</div></div>
+      <div class="chatarea col grow"><div class="chat scroll grow">${home ? homeChat() : trenerChat()}</div>${composer(w)}</div>
+      <section class="right col">
+        <div class="rtabs"><div class="seg"><button class="${rt === 'stats' ? 'on' : ''}" data-tab="stats">Статистики</button><button class="${rt === 'panel' ? 'on' : ''}" data-tab="panel">Панел</button></div></div>
+        <div class="scroll grow pad stack">${rt === 'stats' ? statsBlocks() : panelBlocks()}</div>
+      </section>
+    </main></div>`;
+}
+
+/* ---------- ВАРИАНТ B ---------- */
+function B() {
+  const home = S.screen === 'home', w = home ? 'k' : 't';
+  const tabs = [['k', 'home'], ['t', 'trener'], ['s', ''], ['o', '']].map(t => `<button class="${t[1] === S.screen ? 'on' : ''}" ${t[1] ? `data-go="${t[1]}"` : ''}>${av(t[0], 1)}${WHO[t[0]][0]}</button>`).join('');
+  const kc = (w, v, u, n, go) => `<button class="kcard" ${go ? `data-go="${go}"` : ''}><span class="top">${av(w, 1)}${WHO[w][0]}</span><span class="v">${v} <small>${u}</small></span><span class="n">${n}</span></button>`;
+  const dash = home
+    ? `<div><h2>Добро утро</h2><p>Вторник, 1 декември. Ето какво става при колегите ти.</p></div>
+       <div class="kcards">${kc('t', bg(S.week), 'км за 7 дни', 'Днес: леко бягане, 5 км', 'trener')}${kc('s', '1 240', 'лв за ноември', '2 касови бележки чакат')}${kc('o', '3', 'събития днес', 'Следващо: 14:00, зъболекар')}<button class="kcard new">+ Нов колега</button></div>`
+    : `<div class="hero"><div class="l">Цел: 10 км без спиране до 20 декември</div><div class="v">7,5 <small>от 10 км</small></div><div class="track"><i style="width:75%"></i></div><div class="f"><span>75%</span><span>остават 19 дни</span></div></div>
+       ${nums()}
+       <div class="two">${barChart()}<div class="stack"><div class="sec"><h3>Тренировки</h3><button class="btn sm ${S.formOpen ? '' : 'pri'}" data-act="form">${S.formOpen ? 'Затвори' : '+ Нова'}</button></div>${S.formOpen ? form() : ''}<div class="card">${table(S.formOpen ? 3 : 6, true)}</div></div></div>`;
+  return `<div class="lay B ${S.chatOpen ? 'chat-open' : ''}">
+    <div class="hdr topnav">
+      ${home ? logo() : `<button class="btn ghost only-phone" data-go="home">‹</button><span class="only-laptop">${logo()}</span><span class="only-phone" style="display:flex;align-items:center;gap:var(--s3)">${av('t')}<span><div class="ttl">Треньор</div><div class="sub">Бягане и форма</div></span></span>`}
+      <div class="tabs">${tabs}<button>+ Нов колега</button></div>
+    </div>
+    <div class="bbody col grow">
+      <main class="dash scroll grow"><div class="stack">${dash}</div></main>
+      <div class="scrim" data-act="chat"></div>
+      <button class="chatbar" data-act="chat">${av(w)}<span class="tx"><b>${WHO[w][0]}</b><span>${home ? 'Това е за Треньора. Предавам му разговора.' : 'В неделя, 8 км с леко темпо. Да го сложа ли…'}</span></span><span class="go">Чат ↑</span></button>
+      <aside class="dock col">
+        <div class="hdr">${av(w)}<div><div class="ttl">${home ? 'KOLEGA' : 'Чат с Треньора'}</div><div class="sub">${WHO[w][2]}</div></div><button class="btn ghost sp only-phone" data-act="chat">✕</button></div>
+        <div class="chat scroll grow">${home ? homeChat() : trenerChat()}</div>${composer(w)}
+      </aside>
+    </div></div>`;
+}
+
+/* ---------- ВАРИАНТ C ---------- */
+function C() {
+  const home = S.screen === 'home', w = home ? 'k' : 't';
+  const sw = cls => [['k', 'home'], ['t', 'trener'], ['s', ''], ['o', '']].map(t => `<button class="${t[1] === S.screen ? 'on' : ''}" ${t[1] ? `data-go="${t[1]}"` : ''} title="${WHO[t[0]][0]}">${av(t[0], cls)}${cls ? WHO[t[0]][0] : ''}</button>`).join('');
+  return `<div class="lay C ${S.panelOpen && !home ? 'panel-open' : ''} ${S.statsOpen ? 'stats-open' : ''}">
+    <nav class="rail">${sw(0)}<button title="Нов колега"><span class="av" style="background:var(--muted);color:var(--muted-foreground)">+</span></button></nav>
+    <main class="col grow">
+      <div class="hdr">${logo()}<span class="only-laptop" style="color:var(--muted-foreground)">· говориш с ${home ? 'KOLEGA' : 'Треньора'}</span>
+        ${home ? '' : `<button class="btn sm sp" data-act="panel">${S.panelOpen ? 'Скрий панела' : 'Панел'}</button><button class="btn sm ghost only-laptop" data-go="home">‹ KOLEGA</button>`}</div>
+      <div class="who">${sw(1)}</div>
+      ${home ? '' : `<div class="strip"><button class="sum" data-act="stats"><div><b>${bg(S.week)} км</b><span>последни 7 дни</span></div><div><b>75%</b><span>към 10 км</span></div><div><b>8</b><span>седмици поред</span></div><em>${S.statsOpen ? '▴' : '▾'}</em></button><div class="more stack">${lineChart()}${progress()}</div></div>`}
+      <div class="chat scroll grow">${home ? homeChat() : trenerChat(true)}</div>${composer(w)}
+    </main>
+    <aside class="canvas col"><div class="col" style="height:100%">
+      <div class="hdr"><button class="btn ghost only-phone" data-act="panel">‹ Чат</button><div><div class="ttl">Панел на Треньора</div><div class="sub">Статистики и тренировки</div></div><button class="btn ghost sp only-laptop" data-act="panel">✕</button></div>
+      <div class="scroll grow pad stack">${nums()}${lineChart()}${progress()}${panelBlocks()}</div>
+    </div></aside></div>`;
+}
+
+/* ---------- рамка ---------- */
+const dev = document.getElementById('device'), stage = document.getElementById('stage');
+function fit() {
+  stage.dataset.device = S.device;
+  dev.style.zoom = ''; dev.style.height = '';
+  if (S.device === 'auto') return;
+  const w = S.device === 'phone' ? 390 : 1280, sw = stage.clientWidth - 28, sh = stage.clientHeight - 28;
+  const z = Math.min(1, sw / w);
+  dev.style.zoom = z;
+  dev.style.height = Math.min(S.device === 'phone' ? 800 : 820, sh / z) + 'px';
+}
+function render(keep) {
+  const sc = keep ? [...dev.querySelectorAll('.scroll')].map(e => e.scrollTop) : null;
+  dev.dataset.theme = S.theme; dev.dataset.variant = S.variant;
+  dev.innerHTML = { A, B, C }[S.variant]();
+  dev.querySelectorAll('.scroll').forEach((e, i) => { if (sc && sc[i] != null) e.scrollTop = sc[i]; else if (e.classList.contains('chat')) e.scrollTop = 1e6; });
+  document.getElementById('vlabel').textContent = `${S.variant} · ${VARIANTS[S.variant][0]}`;
+  document.getElementById('why').textContent = VARIANTS[S.variant][1];
+  document.querySelectorAll('#devs button').forEach(b => b.classList.toggle('on', b.dataset.d === S.device));
+  document.querySelectorAll('#themes button').forEach(b => b.classList.toggle('on', b.dataset.t === S.theme));
+  fit();
+  try { history.replaceState(null, '', `?variant=${S.variant}&screen=${S.screen}&theme=${S.theme}&device=${S.device}`); } catch (e) {}
+}
+function cycle(d) { const k = Object.keys(VARIANTS); S.variant = k[(k.indexOf(S.variant) + d + k.length) % k.length]; render(); }
+document.getElementById('prev').onclick = () => cycle(-1);
+document.getElementById('next').onclick = () => cycle(1);
+document.getElementById('devs').onclick = e => { if (e.target.dataset.d) { S.device = e.target.dataset.d; render(); } };
+document.getElementById('themes').onclick = e => { if (e.target.dataset.t) { S.theme = e.target.dataset.t; render(true); } };
+addEventListener('keydown', e => { if (e.target.closest('input,textarea,select,[contenteditable]')) return; if (e.key === 'ArrowLeft') cycle(-1); if (e.key === 'ArrowRight') cycle(1); });
+addEventListener('resize', fit);
+dev.addEventListener('click', e => {
+  const b = e.target.closest('[data-go],[data-tab],[data-act],[data-prop]'); if (!b || b.tagName === 'FORM') return;
+  const d = b.dataset;
+  if (d.go) { S.screen = d.go; S.drawer = false; S.chatOpen = false; S.tab = 'chat'; return render(); }
+  if (d.tab) { S.tab = d.tab; return render(); }
+  if (d.prop) { S.proposal = d.prop; return render(true); }
+  if (d.act === 'drawer') S.drawer = !S.drawer;
+  if (d.act === 'chat') S.chatOpen = !S.chatOpen;
+  if (d.act === 'panel') S.panelOpen = !S.panelOpen;
+  if (d.act === 'stats') S.statsOpen = !S.statsOpen;
+  if (d.act === 'form') S.formOpen = !S.formOpen;
+  render(true);
+});
+dev.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = new FormData(e.target), km = parseFloat(String(f.get('km')).replace(',', '.')) || null;
+  S.workouts.unshift([f.get('d'), f.get('k'), f.get('k') === 'Силова' ? null : km, f.get('t'), null]);
+  if (km) S.week += km; S.count++; S.added = true; S.formOpen = false;
+  render(true);
+});
+render();
+</script>
+</body>
+</html>
