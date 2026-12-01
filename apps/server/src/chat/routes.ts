@@ -5,8 +5,8 @@ import { Hono } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import type { Db } from "../db/client.ts";
+import { LOCAL_OWNER } from "../db/owner.ts";
 import type { ModelLayer } from "../models/layer.ts";
-import { DEFAULT_OWNER_ID } from "../owner.ts";
 import { runAgent } from "./agent.ts";
 import { kolegaInstructions, loadVoice } from "./kolega.ts";
 import { addMessage, listMessages, openChat } from "./store.ts";
@@ -27,7 +27,7 @@ function toModelMessages(history: ChatMessage[]): ModelMessage[] {
 export function chatRoutes(deps: { db: Db; models: ModelLayer }) {
   const app = new Hono();
   // Засега потребителят е един и няма вход.
-  const ownerId = DEFAULT_OWNER_ID;
+  const ownerId = LOCAL_OWNER;
 
   /**
    * Отговорът на KOLEGA като поток от събития, по едно на ред. Отговорът се записва чак

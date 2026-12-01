@@ -2,11 +2,11 @@ import type { ChatHistoryResponse, ChatStreamEvent } from "@kolega/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
+import { LOCAL_OWNER } from "../db/owner.ts";
 import { chatMessages, userSettings } from "../db/schema.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeAnswer, type FakeCall } from "../models/fake.ts";
 import { createModelLayer } from "../models/layer.ts";
-import { DEFAULT_OWNER_ID } from "../owner.ts";
 import { DEFAULT_VOICE, VOICE_SETTING } from "./kolega.ts";
 
 const EXAMPLES = ["Треньор", "Финанси", "Организатор"];
@@ -176,7 +176,7 @@ describe("чат с KOLEGA", () => {
 
       expect(rows).toHaveLength(3);
       for (const row of rows) {
-        expect(row.ownerId).toBe(DEFAULT_OWNER_ID);
+        expect(row.ownerId).toBe(LOCAL_OWNER);
       }
     });
 
@@ -237,7 +237,7 @@ describe("чат с KOLEGA", () => {
     it("гласът е настройка на потребителя в базата, не текст в кода", async () => {
       const { app, calls } = appWith(["Добър ден!"]);
       await database.db.insert(userSettings).values([
-        { ownerId: DEFAULT_OWNER_ID, key: VOICE_SETTING, value: "Говори на „Вие“, официално." },
+        { ownerId: LOCAL_OWNER, key: VOICE_SETTING, value: "Говори на „Вие“, официално." },
         { ownerId: "друг", key: VOICE_SETTING, value: "Говори на шега." },
       ]);
 
