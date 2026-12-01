@@ -9,7 +9,7 @@ export type Theme = "light" | "dark";
 export type ThemeColors = Record<Theme, string>;
 
 /** Цветовете от таблицата в issue #55. */
-export const COLOR_TABLE: Record<string, ThemeColors> = {
+export const COLOR_TABLE = {
   background: { light: "#F5F0E6", dark: "#15131A" },
   surface: { light: "#FBF8F2", dark: "#1B1921" },
   card: { light: "#FFFFFF", dark: "#221F29" },
@@ -24,7 +24,7 @@ export const COLOR_TABLE: Record<string, ThemeColors> = {
   success: { light: "#1F7A4D", dark: "#5FC595" },
   "success-soft": { light: "#DDF1E5", dark: "#1B3328" },
   destructive: { light: "#B3261E", dark: "#F2877F" },
-};
+} as const satisfies Record<string, ThemeColors>;
 
 /** Размери на шрифта: 12 / 13 / 15 / 18 / 28 / 40 px. */
 export const TEXT_TABLE: Record<string, string> = {

@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applyThemeChoice, readThemeChoice, saveThemeChoice, THEME_STORAGE_KEY } from "@/lib/theme";
+import page from "../../../index.html?raw";
 import { ThemeToggle } from "./ThemeToggle";
 
 const html = document.documentElement;
@@ -43,10 +42,6 @@ describe("избор на тема", () => {
   });
 
   it("index.html слага запомнената тема преди първото рисуване, със същия ключ", () => {
-    const page = readFileSync(
-      fileURLToPath(new URL("../../../index.html", import.meta.url)),
-      "utf8",
-    );
     const script = page.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
     expect(script).toContain(`localStorage.getItem("${THEME_STORAGE_KEY}")`);
     expect(script).toContain("document.documentElement.dataset.theme");

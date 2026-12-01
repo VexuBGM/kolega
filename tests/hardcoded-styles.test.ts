@@ -11,7 +11,12 @@ const read = (path: string) => readFileSync(join(root, path), "utf8");
 function scalesFromTokens(): Scales {
   const css = existsSync(join(root, TOKENS_PATH)) ? read(TOKENS_PATH) : "";
   const keys = (group: string) => new Set(Object.keys(parseThemeScale(css, group)));
-  return { text: keys("text"), radius: keys("radius"), spacing: keys("spacing"), font: keys("font") };
+  return {
+    text: keys("text"),
+    radius: keys("radius"),
+    spacing: keys("spacing"),
+    font: keys("font"),
+  };
 }
 
 /** Кодът на приложението: всичко в apps/web без тестовете и без файла с tokens. */

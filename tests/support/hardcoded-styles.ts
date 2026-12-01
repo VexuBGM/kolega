@@ -47,7 +47,10 @@ const RULES: Rule[] = [
   },
   {
     rule: "отстояние извън tokens",
-    pattern: new RegExp(`(?<![\\w-])-?(?:${SPACING_UTILITIES})-(\\d+(?:\\.\\d+)?)(?![\\w./-])`, "g"),
+    pattern: new RegExp(
+      `(?<![\\w-])-?(?:${SPACING_UTILITIES})-(\\d+(?:\\.\\d+)?)(?![\\w./-])`,
+      "g",
+    ),
     allowed: (match, scales) => scales.spacing.has(match[1] as string),
   },
   {

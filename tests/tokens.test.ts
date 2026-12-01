@@ -13,8 +13,8 @@ import {
   RADIUS_TABLE,
   SPACING_TABLE,
   TEXT_TABLE,
-  TOKENS_PATH,
   type Theme,
+  TOKENS_PATH,
 } from "./support/tokens.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));

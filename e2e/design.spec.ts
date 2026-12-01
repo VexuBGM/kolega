@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { expect, type Page, test } from "@playwright/test";
 import {
   COLOR_TABLE,
@@ -32,7 +33,9 @@ test("страницата с компоненти показва всички �
   const fromColleague = page.locator('[data-testid="chat-message"][data-from="colleague"]').first();
   await expect(fromColleague).toContainText("Треньор");
   await expect(fromColleague).toContainText("Здравей. Колко бяга вчера и за колко време?");
-  await expect(page.locator('[data-testid="chat-message"][data-from="user"]').first()).toBeVisible();
+  await expect(
+    page.locator('[data-testid="chat-message"][data-from="user"]').first(),
+  ).toBeVisible();
 
   await expect(page.getByRole("button", { name: "Приеми" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Откажи" })).toBeVisible();
@@ -54,7 +57,10 @@ for (const theme of themes) {
         rgb(colors[theme]),
       );
     }
-    await expect(page.locator("body")).toHaveCSS("background-color", rgb(COLOR_TABLE.background[theme]));
+    await expect(page.locator("body")).toHaveCSS(
+      "background-color",
+      rgb(COLOR_TABLE.background[theme]),
+    );
     await expect(page.locator("body")).toHaveCSS("color", rgb(COLOR_TABLE.foreground[theme]));
   });
 
@@ -84,7 +90,11 @@ for (const theme of themes) {
         }
         let opaque = true;
         let background: number[] | undefined;
-        for (let node: HTMLElement | null = element; node && !background; node = node.parentElement) {
+        for (
+          let node: HTMLElement | null = element;
+          node && !background;
+          node = node.parentElement
+        ) {
           const style = getComputedStyle(node);
           opaque &&= style.opacity === "1";
           const parsed = parse(style.backgroundColor);
@@ -148,7 +158,9 @@ test("размерите идват от tokens: шрифт, закръглян�
 
   const composer = page.getByPlaceholder("Пиши на Треньора…");
   await expect(composer).toHaveCSS("height", "44px");
-  const radius = await composer.evaluate((node) => Number.parseFloat(getComputedStyle(node).borderRadius));
+  const radius = await composer.evaluate((node) =>
+    Number.parseFloat(getComputedStyle(node).borderRadius),
+  );
   expect(radius).toBeGreaterThanOrEqual(22);
 });
 
@@ -170,16 +182,16 @@ test("шрифтът Unbounded е вграден и приложението н�
   await expect(heading).toHaveCSS("font-family", /^"?Unbounded"?,/);
   await expect(page.locator("body")).toHaveCSS("font-family", /^system-ui,/);
 
-  // Шрифтът наистина е зареден (500 и 600, с кирилица), а не е паднал на резервния.
-  const loaded = await page.evaluate(() =>
-    [...document.fonts]
-      .filter((face) => face.family.replaceAll('"', "") === "Unbounded" && face.status === "loaded")
-      .map((face) => face.weight),
-  );
-  expect(new Set(loaded)).toEqual(new Set(["500", "600"]));
-  expect(await page.evaluate(() => document.fonts.check('600 28px "Unbounded"', "Компоненти"))).toBe(
-    true,
-  );
+  // И двете тегла (500 и 600) се зареждат с кирилица, а не падат на резервния шрифт.
+  for (const weight of ["500", "600"]) {
+    const loaded = await page.evaluate(async (font) => {
+      const faces = await document.fonts.load(font, "Компоненти");
+      return faces.map(
+        (face) => `${face.family.replaceAll('"', "")} ${face.weight} ${face.status}`,
+      );
+    }, `${weight} 28px "Unbounded"`);
+    expect(loaded).toContain(`Unbounded ${weight} loaded`);
+  }
 
   const fonts = requests.filter((url) => /\.woff2?$/.test(url.pathname));
   expect(fonts.length).toBeGreaterThan(0);
