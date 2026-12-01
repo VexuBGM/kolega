@@ -1,8 +1,18 @@
+/** Колега, който участва в чата: модулът му и името, което стои над съобщенията му. */
+export type ChatColleague = {
+  id: string;
+  name: string;
+};
+
 /** Едно съобщение в чата, както го вижда приложението. */
 export type ChatMessage = {
   id: number;
   role: "user" | "assistant";
   text: string;
+  /** Кой колега е написал отговора. Без него (или `null`) отговорът е на KOLEGA. */
+  colleague?: ChatColleague | null;
+  /** Имена на колеги, между които KOLEGA пита потребителя да избере (бутони). */
+  choices?: string[];
   /** Момент на записване във формат ISO 8601. */
   createdAt: string;
 };
@@ -21,12 +31,16 @@ export type ChatSendRequest = {
  * Събитията в отговора на `POST /api/chat/messages` и `POST /api/chat/retry`.
  * Идват едно по едно, всяко на отделен ред като JSON (NDJSON):
  * - `user-message`: съобщението на потребителя е записано;
+ * - `writer`: кой пише парчетата оттук нататък (`null` е KOLEGA);
  * - `text-delta`: следващото парче от отговора;
+ * - `message`: записано е междинно съобщение (например на KOLEGA преди предаване), следват още;
  * - `done`: отговорът е цял и е записан;
  * - `error`: моделът не успя; записаното дотук остава в историята.
  */
 export type ChatStreamEvent =
   | { type: "user-message"; message: ChatMessage }
+  | { type: "writer"; colleague: ChatColleague | null }
   | { type: "text-delta"; text: string }
+  | { type: "message"; message: ChatMessage }
   | { type: "done"; message: ChatMessage }
   | { type: "error" };

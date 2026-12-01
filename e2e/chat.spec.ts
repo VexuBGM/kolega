@@ -137,4 +137,49 @@ test("чат с KOLEGA през истинското приложение", asyn
       ["assistant", answerTo(failing)],
     ]);
   });
+
+  // Колегата „Треньор“ идва от примерната спецификация, с която тръгва `pnpm dev`.
+  const authors = (page: Page) =>
+    messages(page).evaluateAll((elements) =>
+      elements
+        .filter((element) => element.getAttribute("data-role") === "assistant")
+        .map((element) => element.getAttribute("data-author")),
+    );
+
+  await test.step("пиша името на колега и отговаря той, с името си над съобщението", async () => {
+    await input(page).fill("Треньор");
+    await input(page).press("Enter");
+
+    await expect(messages(page)).toHaveCount(7);
+    await expect(messages(page).last()).not.toHaveAttribute("data-streaming");
+    await expect(messages(page).last()).toHaveAttribute("data-author", "Треньор");
+    expect(await authors(page)).toEqual(["KOLEGA", "KOLEGA", "KOLEGA", "Треньор"]);
+  });
+
+  await test.step("след презареждане се вижда кой е отговорил и разговорът е още при колегата", async () => {
+    await page.reload();
+
+    await expect(messages(page)).toHaveCount(7);
+    expect(await authors(page)).toEqual(["KOLEGA", "KOLEGA", "KOLEGA", "Треньор"]);
+
+    await input(page).fill("днес бягах 5 км за 30 минути");
+    await input(page).press("Enter");
+
+    await expect(messages(page)).toHaveCount(9);
+    await expect(messages(page).last()).not.toHaveAttribute("data-streaming");
+    await expect(messages(page).last()).toHaveAttribute("data-author", "Треньор");
+  });
+
+  await test.step("пиша „KOLEGA“ и разговорът се връща при него", async () => {
+    await input(page).fill("KOLEGA, тук ли си?");
+    await input(page).press("Enter");
+
+    await expect(messages(page)).toHaveCount(11);
+    await expect(messages(page).last()).not.toHaveAttribute("data-streaming");
+    await expect(messages(page).last()).toHaveAttribute("data-author", "KOLEGA");
+
+    await page.reload();
+    await expect(messages(page)).toHaveCount(11);
+    expect(await authors(page)).toEqual(["KOLEGA", "KOLEGA", "KOLEGA", "Треньор", "Треньор", "KOLEGA"]);
+  });
 });

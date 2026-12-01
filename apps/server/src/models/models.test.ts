@@ -2,7 +2,7 @@ import { MODEL_ROLES, type ModelRole } from "@kolega/shared";
 import { generateText, streamText } from "ai";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_MODELS, modelsConfigFromEnv } from "./config.ts";
-import { createFakeProvider } from "./fake.ts";
+import { createFakeProvider, type FakeReply } from "./fake.ts";
 import { createModelLayer, defaultProviders, type ModelLayer } from "./layer.ts";
 
 /** Кодът, който вика модел, знае само ролята. */
@@ -11,7 +11,10 @@ async function ask(layer: ModelLayer, role: ModelRole): Promise<string> {
   return text;
 }
 
-function layerFromEnv(env: Record<string, string>, answers: Record<string, string[]>): ModelLayer {
+function layerFromEnv(
+  env: Record<string, string>,
+  answers: Record<string, FakeReply[]>,
+): ModelLayer {
   return createModelLayer({
     models: modelsConfigFromEnv(env),
     providers: {
@@ -38,6 +41,15 @@ describe("слой за модели", () => {
     const layer = layerFromEnv(allFake, { colleague: ["първи", "втори"] });
     expect(await ask(layer, "colleague")).toBe("първи");
     expect(await ask(layer, "colleague")).toBe("втори");
+  });
+
+  it("отговорът на фалшивия модел може да зависи от това, което е получил", async () => {
+    const layer = layerFromEnv(allFake, {
+      kolega: [(call) => `Получих ${call.prompt.length} съобщение.`],
+    });
+    const result = streamText({ model: layer.modelFor("kolega"), prompt: "Примери?" });
+
+    expect(await result.text).toBe("Получих 1 съобщение.");
   });
 
   it("фалшивият модел отговаря и на части (streaming)", async () => {
