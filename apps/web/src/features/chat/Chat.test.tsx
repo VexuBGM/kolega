@@ -1,0 +1,267 @@
+import type { ChatMessage, ChatStreamEvent } from "@kolega/shared";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { t } from "@/i18n/bg";
+import type { ChatApi } from "@/lib/chat-api";
+import { Chat } from "./Chat";
+
+afterEach(cleanup);
+
+let nextId = 1;
+function message(role: ChatMessage["role"], text: string): ChatMessage {
+  nextId += 1;
+  return { id: nextId, role, text, createdAt: "2026-12-01T20:00:00.000Z" };
+}
+
+const intro = message("assistant", "Здравей! Аз съм KOLEGA. Примери: Треньор, Финанси, Организатор.");
+
+/** Един отговор на части, който тестът води на ръка. */
+type Stream = {
+  kind: "send" | "retry";
+  text?: string;
+  emit(event: ChatStreamEvent): void;
+  finish(): void;
+  fail(): void;
+};
+
+/** Фалшив сървър: тестът решава кога идва всяко парче от отговора. */
+function fakeApi(initial: ChatMessage[]) {
+  const streams: Stream[] = [];
+
+  function open(kind: Stream["kind"], text: string | undefined) {
+    return (onEvent: (event: ChatStreamEvent) => void) =>
+      new Promise<void>((resolve, reject) => {
+        streams.push({
+          kind,
+          text,
+          emit: (event) => act(() => onEvent(event)),
+          finish: () => act(() => resolve()),
+          fail: () => act(() => reject(new Error("няма връзка"))),
+        });
+      });
+  }
+
+  const api: ChatApi = {
+    load: async () => initial,
+    send: (text, onEvent) => open("send", text)(onEvent),
+    retry: (onEvent) => open("retry", undefined)(onEvent),
+  };
+
+  async function stream(index: number): Promise<Stream> {
+    await waitFor(() => expect(streams.length).toBeGreaterThan(index));
+    return streams[index] as Stream;
+  }
+
+  return { api, streams, stream };
+}
+
+function shown() {
+  return screen
+    .queryAllByTestId("chat-message")
+    .map((element) => [element.getAttribute("data-role"), element.textContent]);
+}
+
+function input() {
+  return screen.getByRole("textbox", { name: t.chat.inputLabel }) as HTMLTextAreaElement;
+}
+
+async function write(text: string) {
+  await screen.findAllByTestId("chat-message");
+  fireEvent.change(input(), { target: { value: text } });
+  fireEvent.click(screen.getByRole("button", { name: t.chat.send }));
+}
+
+describe("Chat", () => {
+  it("показва записания разговор, започващ с представянето на KOLEGA", async () => {
+    const { api } = fakeApi([intro, message("user", "Здравей"), message("assistant", "Здрасти!")]);
+    render(<Chat api={api} />);
+
+    await screen.findByText("Здрасти!");
+
+    expect(shown()).toEqual([
+      ["assistant", `KOLEGA${intro.text}`],
+      ["user", "Здравей"],
+      ["assistant", "KOLEGAЗдрасти!"],
+    ]);
+  });
+
+  it("отговорът се появява на части, докато се пише", async () => {
+    const { api, stream } = fakeApi([intro]);
+    render(<Chat api={api} />);
+
+    await write("Защо небето е синьо?");
+    const reply = await stream(0);
+    expect(reply.kind).toBe("send");
+    expect(reply.text).toBe("Защо небето е синьо?");
+
+    // Съобщението на потребителя се вижда веднага, а полето е празно.
+    expect(shown().at(-1)).toEqual(["user", "Защо небето е синьо?"]);
+    expect(input().value).toBe("");
+
+    reply.emit({ type: "user-message", message: message("user", "Защо небето е синьо?") });
+    reply.emit({ type: "text-delta", text: "Заради " });
+    expect(shown().at(-1)).toEqual(["assistant", "KOLEGAЗаради "]);
+    expect(screen.getAllByTestId("chat-message").at(-1)?.getAttribute("data-streaming")).toBe(
+      "true",
+    );
+
+    reply.emit({ type: "text-delta", text: "разсейването" });
+    expect(shown().at(-1)).toEqual(["assistant", "KOLEGAЗаради разсейването"]);
+
+    reply.emit({ type: "text-delta", text: " на светлината." });
+    reply.emit({
+      type: "done",
+      message: message("assistant", "Заради разсейването на светлината."),
+    });
+    reply.finish();
+
+    expect(shown()).toEqual([
+      ["assistant", `KOLEGA${intro.text}`],
+      ["user", "Защо небето е синьо?"],
+      ["assistant", "KOLEGAЗаради разсейването на светлината."],
+    ]);
+    expect(screen.getAllByTestId("chat-message").at(-1)?.getAttribute("data-streaming")).toBeNull();
+  });
+
+  it("докато KOLEGA пише, не може да се прати второ съобщение", async () => {
+    const { api, stream, streams } = fakeApi([intro]);
+    render(<Chat api={api} />);
+
+    await write("Първо");
+    const reply = await stream(0);
+    reply.emit({ type: "user-message", message: message("user", "Първо") });
+    reply.emit({ type: "text-delta", text: "Пиша" });
+    expect(screen.getByRole("status").textContent).toBe(t.chat.writing);
+
+    fireEvent.change(input(), { target: { value: "Второ" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect((screen.getByRole("button", { name: t.chat.send }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    expect(streams).toHaveLength(1);
+    // Написаното не се губи: чака в полето.
+    expect(input().value).toBe("Второ");
+  });
+
+  it("Enter праща, а Shift+Enter е нов ред", async () => {
+    const { api, streams, stream } = fakeApi([intro]);
+    render(<Chat api={api} />);
+    await screen.findAllByTestId("chat-message");
+
+    fireEvent.change(input(), { target: { value: "Здравей" } });
+    fireEvent.keyDown(input(), { key: "Enter", shiftKey: true });
+    expect(streams).toHaveLength(0);
+
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect((await stream(0)).text).toBe("Здравей");
+  });
+
+  it("празно съобщение не се праща", async () => {
+    const { api, streams } = fakeApi([intro]);
+    render(<Chat api={api} />);
+
+    await write("   ");
+
+    expect(streams).toHaveLength(0);
+  });
+
+  describe("грешка от модела", () => {
+    it("показва разбираемо съобщение на български и пази написаното", async () => {
+      const { api, stream } = fakeApi([intro]);
+      render(<Chat api={api} />);
+
+      await write("Защо небето е синьо?");
+      const reply = await stream(0);
+      reply.emit({ type: "user-message", message: message("user", "Защо небето е синьо?") });
+      reply.emit({ type: "text-delta", text: "Заради" });
+      reply.emit({ type: "error" });
+      reply.finish();
+
+      expect(screen.getByRole("alert").textContent).toContain(t.chat.replyFailed);
+      expect(t.chat.replyFailed).toMatch(/[а-я]/);
+      // Недовършеният отговор не остава като истински, а въпросът е на мястото си.
+      expect(shown()).toEqual([
+        ["assistant", `KOLEGA${intro.text}`],
+        ["user", "Защо небето е синьо?"],
+      ]);
+    });
+
+    it("„Опитай пак“ пита отново за същото съобщение, без да го дублира", async () => {
+      const { api, stream } = fakeApi([intro]);
+      render(<Chat api={api} />);
+
+      await write("Защо небето е синьо?");
+      const failed = await stream(0);
+      failed.emit({ type: "user-message", message: message("user", "Защо небето е синьо?") });
+      failed.emit({ type: "error" });
+      failed.finish();
+
+      fireEvent.click(screen.getByRole("button", { name: t.chat.retry }));
+      const second = await stream(1);
+      expect(second.kind).toBe("retry");
+      expect(screen.queryByRole("alert")).toBeNull();
+
+      second.emit({ type: "text-delta", text: "Заради разсейването." });
+      second.emit({ type: "done", message: message("assistant", "Заради разсейването.") });
+      second.finish();
+
+      expect(shown()).toEqual([
+        ["assistant", `KOLEGA${intro.text}`],
+        ["user", "Защо небето е синьо?"],
+        ["assistant", "KOLEGAЗаради разсейването."],
+      ]);
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("след презареждане неотговореното съобщение пак може да се прати", async () => {
+      const { api, stream } = fakeApi([intro, message("user", "Защо небето е синьо?")]);
+      render(<Chat api={api} />);
+
+      expect((await screen.findByRole("alert")).textContent).toContain(t.chat.replyFailed);
+      fireEvent.click(screen.getByRole("button", { name: t.chat.retry }));
+
+      expect((await stream(0)).kind).toBe("retry");
+    });
+
+    it("прекъсната връзка по средата на отговора също дава „Опитай пак“", async () => {
+      const { api, stream } = fakeApi([intro]);
+      render(<Chat api={api} />);
+
+      await write("Здравей");
+      const reply = await stream(0);
+      reply.emit({ type: "user-message", message: message("user", "Здравей") });
+      reply.emit({ type: "text-delta", text: "Здра" });
+      reply.fail();
+
+      expect((await screen.findByRole("alert")).textContent).toContain(t.chat.replyFailed);
+      expect(screen.getByRole("button", { name: t.chat.retry })).toBeTruthy();
+      expect(shown().at(-1)).toEqual(["user", "Здравей"]);
+    });
+
+    it("ако съобщението не стигне до сървъра, остава в полето за нов опит", async () => {
+      const { api, stream } = fakeApi([intro]);
+      render(<Chat api={api} />);
+
+      await write("Здравей");
+      const reply = await stream(0);
+      reply.fail();
+
+      expect((await screen.findByRole("alert")).textContent).toContain(t.chat.sendFailed);
+      expect(input().value).toBe("Здравей");
+      expect(shown()).toEqual([["assistant", `KOLEGA${intro.text}`]]);
+      expect(screen.queryByRole("button", { name: t.chat.retry })).toBeNull();
+    });
+  });
+
+  it("ако разговорът не може да се зареди, казва го на български", async () => {
+    const api: ChatApi = {
+      load: () => Promise.reject(new Error("няма връзка")),
+      send: async () => {},
+      retry: async () => {},
+    };
+    render(<Chat api={api} />);
+
+    expect((await screen.findByRole("alert")).textContent).toContain(t.chat.loadFailed);
+  });
+});

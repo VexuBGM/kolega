@@ -1,0 +1,139 @@
+import { expect, type Page, test } from "@playwright/test";
+
+// Целият файл говори с един и същ чат в една база, затова е един тест със стъпки.
+// Моделът е фалшивият „fake:echo“ от playwright.config.ts: без мрежа и без ключ.
+
+const question = "Защо небето е синьо?";
+const answerTo = (text: string) =>
+  `Чух те: „${text}“. Аз съм фалшивият модел за проби и отговарям без истински AI.`;
+/** Съобщение с този знак кара фалшивия модел да падне при първия опит. */
+const failing = "[грешка] Колко е 2 + 2?";
+
+test.beforeEach(async ({ context }) => {
+  // Страницата не бива да иска нищо извън тази машина.
+  await context.route(
+    (url) => url.hostname !== "localhost",
+    (route) => {
+      throw new Error(`Отказана заявка извън машината: ${route.request().url()}`);
+    },
+  );
+});
+
+const messages = (page: Page) => page.getByTestId("chat-message");
+const input = (page: Page) => page.getByRole("textbox", { name: "Съобщение" });
+
+async function shown(page: Page) {
+  return messages(page).evaluateAll((elements) =>
+    elements.map((element) => [
+      element.getAttribute("data-role"),
+      element.querySelector('[data-testid="chat-message-text"]')?.textContent,
+    ]),
+  );
+}
+
+/** Записва всяко състояние на отговора, докато се пише, за да се види, че расте на части. */
+async function watchStreaming(page: Page) {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seenWhileStreaming: seen });
+    new MutationObserver(() => {
+      const text = document.querySelector(
+        '[data-testid="chat-message"][data-streaming="true"] [data-testid="chat-message-text"]',
+      )?.textContent;
+      if (text && seen.at(-1) !== text) {
+        seen.push(text);
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+}
+
+test("чат с KOLEGA през истинското приложение", async ({ page }) => {
+  let intro = "";
+
+  await test.step("при празна база KOLEGA се представя с 3 примера за колеги", async () => {
+    await page.goto("/");
+
+    await expect(messages(page)).toHaveCount(1);
+    await expect(messages(page).first()).toHaveAttribute("data-role", "assistant");
+    for (const text of ["KOLEGA", "Треньор", "Финанси", "Организатор"]) {
+      await expect(messages(page).first()).toContainText(text);
+    }
+    intro = (await shown(page))[0]?.[1] ?? "";
+  });
+
+  await test.step("при втора посета представянето не се повтаря", async () => {
+    await page.reload();
+
+    await expect(messages(page)).toHaveCount(1);
+    expect(await shown(page)).toEqual([["assistant", intro]]);
+  });
+
+  await test.step("отговорът се появява на части, докато се пише", async () => {
+    await watchStreaming(page);
+    await input(page).fill(question);
+    await page.getByRole("button", { name: "Изпрати" }).click();
+
+    await expect(messages(page)).toHaveCount(3);
+    await expect(messages(page).last()).not.toHaveAttribute("data-streaming");
+    expect(await shown(page)).toEqual([
+      ["assistant", intro],
+      ["user", question],
+      ["assistant", answerTo(question)],
+    ]);
+
+    const seen = await page.evaluate(
+      () => (window as unknown as { seenWhileStreaming: string[] }).seenWhileStreaming,
+    );
+    // Поне две различни междинни състояния, всяко е начало на крайния отговор и расте.
+    const partial = seen.filter((text) => text !== answerTo(question));
+    expect(partial.length).toBeGreaterThanOrEqual(2);
+    for (const [index, text] of seen.entries()) {
+      expect(answerTo(question).startsWith(text), text).toBe(true);
+      expect(text.length).toBeGreaterThan(seen[index - 1]?.length ?? 0);
+    }
+  });
+
+  await test.step("след презареждане разговорът е същият", async () => {
+    await page.reload();
+
+    await expect(messages(page)).toHaveCount(3);
+    expect(await shown(page)).toEqual([
+      ["assistant", intro],
+      ["user", question],
+      ["assistant", answerTo(question)],
+    ]);
+  });
+
+  await test.step("при грешка от модела има съобщение на български и нищо не се губи", async () => {
+    await input(page).fill(failing);
+    await input(page).press("Enter");
+
+    await expect(page.getByRole("alert")).toContainText("KOLEGA не успя да отговори");
+    await expect(messages(page)).toHaveCount(4);
+    expect((await shown(page)).at(-1)).toEqual(["user", failing]);
+
+    // И след презареждане въпросът е там и може да се прати пак.
+    await page.reload();
+    await expect(messages(page)).toHaveCount(4);
+    expect((await shown(page)).at(-1)).toEqual(["user", failing]);
+    await expect(page.getByRole("alert")).toContainText("KOLEGA не успя да отговори");
+  });
+
+  await test.step("„Опитай пак“ отговаря на същото съобщение", async () => {
+    await page.getByRole("button", { name: "Опитай пак" }).click();
+
+    await expect(messages(page)).toHaveCount(5);
+    await expect(messages(page).last()).not.toHaveAttribute("data-streaming");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+
+    await page.reload();
+    await expect(messages(page)).toHaveCount(5);
+    expect(await shown(page)).toEqual([
+      ["assistant", intro],
+      ["user", question],
+      ["assistant", answerTo(question)],
+      ["user", failing],
+      ["assistant", answerTo(failing)],
+    ]);
+  });
+});

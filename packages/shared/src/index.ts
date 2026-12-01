@@ -11,3 +11,5 @@ export type HealthResponse = {
 export const MODEL_ROLES = ["kolega", "colleague", "builder", "codegen"] as const;
 
 export type ModelRole = (typeof MODEL_ROLES)[number];
+
+export type * from "./chat.ts";
