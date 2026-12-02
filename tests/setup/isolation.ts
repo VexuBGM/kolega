@@ -3,7 +3,13 @@
  * Ключовете и адресът на базата се махат от средата, а всяка заявка извън
  * тази машина се отказва с грешка.
  */
-export const REMOVED_ENV = ["KOLEGA_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY", "DATABASE_URL"];
+export const REMOVED_ENV = [
+  "KOLEGA_ANTHROPIC_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "DATABASE_URL",
+  "KOLEGA_LOCAL_BASE_URL",
+  "KOLEGA_LOCAL_API_KEY",
+];
 
 for (const name of REMOVED_ENV) {
   delete process.env[name];

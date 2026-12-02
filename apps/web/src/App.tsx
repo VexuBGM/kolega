@@ -2,6 +2,7 @@ import { Chat } from "@/features/chat/Chat";
 import { ColleagueList, colleagueIdFromPath } from "@/features/colleagues/ColleagueList";
 import { ColleagueScreen } from "@/features/colleagues/ColleagueScreen";
 import { HealthStatus } from "@/features/health/HealthStatus";
+import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { Showcase } from "@/features/showcase/Showcase";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
 
@@ -22,6 +23,7 @@ export function App() {
         <h1 className="font-display font-semibold text-lg tracking-tight md:text-xl">KOLEGA</h1>
         <ThemeToggle />
       </header>
+      <OfflineBanner />
       <ColleagueList />
       <Chat />
       <footer className="flex justify-center border-t p-4">

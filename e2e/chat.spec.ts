@@ -9,6 +9,8 @@ const answerTo = (text: string) =>
   `Чух те: „${text}“. Аз съм фалшивият модел за проби и отговарям без истински AI.`;
 /** Съобщение с този знак кара фалшивия модел да падне при първия опит. */
 const failing = "[грешка] Колко е 2 + 2?";
+/** Съобщение с този знак кара фалшивия модел да вика tool, който не съществува. */
+const confused = "[инструмент] Запиши 30 минути бягане.";
 
 test.beforeEach(async ({ context }) => {
   // Страницата не бива да иска нищо извън тази машина.
@@ -136,5 +138,68 @@ test("чат с KOLEGA през истинското приложение", asyn
       ["user", failing],
       ["assistant", answerTo(failing)],
     ]);
+  });
+
+  // Колегата „Треньор“ идва от примерната спецификация, с която тръгва `pnpm dev`.
+  const authors = (page: Page) =>
+    messages(page).evaluateAll((elements) =>
+      elements
+        .filter((element) => element.getAttribute("data-role") === "assistant")
+        .map((element) => element.getAttribute("data-author")),
+    );
+
+  await test.step("пиша името на колега и отговаря той, с името си над съобщението", async () => {
+    await input(page).fill("Треньор");
+    await input(page).press("Enter");
+
+    await expect(messages(page)).toHaveCount(7);
+    await expect(messages(page).last()).not.toHaveAttribute("data-streaming");
+    await expect(messages(page).last()).toHaveAttribute("data-author", "Треньор");
+    expect(await authors(page)).toEqual(["KOLEGA", "KOLEGA", "KOLEGA", "Треньор"]);
+  });
+
+  await test.step("след презареждане се вижда кой е отговорил и разговорът е още при колегата", async () => {
+    await page.reload();
+
+    await expect(messages(page)).toHaveCount(7);
+    expect(await authors(page)).toEqual(["KOLEGA", "KOLEGA", "KOLEGA", "Треньор"]);
+
+    await input(page).fill("днес бягах 5 км за 30 минути");
+    await input(page).press("Enter");
+
+    await expect(messages(page)).toHaveCount(9);
+    await expect(messages(page).last()).not.toHaveAttribute("data-streaming");
+    await expect(messages(page).last()).toHaveAttribute("data-author", "Треньор");
+  });
+
+  await test.step("пиша „KOLEGA“ и разговорът се връща при него", async () => {
+    await input(page).fill("KOLEGA, тук ли си?");
+    await input(page).press("Enter");
+
+    await expect(messages(page)).toHaveCount(11);
+    await expect(messages(page).last()).not.toHaveAttribute("data-streaming");
+    await expect(messages(page).last()).toHaveAttribute("data-author", "KOLEGA");
+
+    await page.reload();
+    await expect(messages(page)).toHaveCount(11);
+    expect(await authors(page)).toEqual([
+      "KOLEGA",
+      "KOLEGA",
+      "KOLEGA",
+      "Треньор",
+      "Треньор",
+      "KOLEGA",
+    ]);
+  });
+
+  await test.step("модел, който бърка tools и след поправките, дава разбираемо съобщение", async () => {
+    await input(page).fill(confused);
+    await input(page).press("Enter");
+
+    await expect(page.getByRole("alert")).toContainText("обърка се с инструментите си");
+    await expect(page.getByRole("alert")).toContainText("Съобщението ти е запазено");
+    await expect(page.getByRole("button", { name: "Опитай пак" })).toBeVisible();
+    await expect(messages(page)).toHaveCount(12);
+    expect((await shown(page)).at(-1)).toEqual(["user", confused]);
   });
 });

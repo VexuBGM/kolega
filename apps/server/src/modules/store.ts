@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { modules, moduleVersions } from "../db/schema.ts";
 import { type ModuleSpec, parseModuleSpec } from "./spec.ts";
@@ -60,6 +60,36 @@ export async function currentSpec(
     .where(and(eq(modules.id, scope.moduleId), eq(modules.ownerId, scope.ownerId)));
 
   return row ? { version: row.version, spec: parseModuleSpec(row.specMarkdown) } : undefined;
+}
+
+/** Един ред от каталога на модулите: само името и краткото описание (#9). */
+export type CatalogueEntry = {
+  moduleId: string;
+  name: string;
+  description: string;
+};
+
+/**
+ * Каталогът на модулите на собственика по реда на създаване. Това е всичко, което KOLEGA
+ * знае за колегите; инструкциите и типовете записи се зареждат чак при предаване.
+ */
+export async function listCatalogue(db: Db, ownerId: string): Promise<CatalogueEntry[]> {
+  const rows = await db
+    .select({ moduleId: modules.id, specMarkdown: moduleVersions.specMarkdown })
+    .from(modules)
+    .innerJoin(
+      moduleVersions,
+      and(
+        eq(moduleVersions.moduleId, modules.id),
+        eq(moduleVersions.version, modules.currentVersion),
+      ),
+    )
+    .where(eq(modules.ownerId, ownerId))
+    .orderBy(asc(modules.createdAt), asc(modules.id));
+  return rows.map((row) => {
+    const { name, description } = parseModuleSpec(row.specMarkdown);
+    return { moduleId: row.moduleId, name, description };
+  });
 }
 
 /** Спецификацията на примерния модул „Треньор“: за тестовете и за `pnpm dev`. */

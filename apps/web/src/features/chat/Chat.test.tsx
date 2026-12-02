@@ -200,6 +200,28 @@ describe("Chat", () => {
       ]);
     });
 
+    it("когато моделът се обърка с инструментите си, казва точно това и дава нов опит", async () => {
+      const { api, stream } = fakeApi([intro]);
+      render(<Chat api={api} />);
+
+      await write("Запиши тренировка");
+      const reply = await stream(0);
+      reply.emit({ type: "user-message", message: message("user", "Запиши тренировка") });
+      reply.emit({ type: "error", reason: "tool-calls" });
+      await reply.finish();
+
+      const alert = screen.getByRole("alert").textContent;
+      expect(alert).toContain(t.chat.toolsFailed);
+      expect(alert).not.toContain(t.chat.replyFailed);
+      expect(t.chat.toolsFailed).toMatch(/инструментите/);
+      expect(t.chat.toolsFailed).toMatch(/запазено/);
+      expect(shown().at(-1)).toEqual(["user", "Запиши тренировка"]);
+
+      fireEvent.click(screen.getByRole("button", { name: t.chat.retry }));
+      expect((await stream(1)).kind).toBe("retry");
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     it("„Опитай пак“ пита отново за същото съобщение, без да го дублира", async () => {
       const { api, stream } = fakeApi([intro]);
       render(<Chat api={api} />);
@@ -276,5 +298,122 @@ describe("Chat", () => {
     render(<Chat api={api} />);
 
     expect((await screen.findByRole("alert")).textContent).toContain(t.chat.loadFailed);
+  });
+
+  describe("колеги в чата", () => {
+    const coach = { id: "модул-1", name: "Треньор" };
+
+    it("над всеки отговор стои името на този, който го е написал", async () => {
+      const { api } = fakeApi([
+        intro,
+        message("user", "днес бягах 5 км"),
+        { ...message("assistant", "Записах 5 км."), colleague: coach },
+        message("user", "коя е столицата на Франция?"),
+        { ...message("assistant", "Париж."), colleague: null },
+      ]);
+      render(<Chat api={api} />);
+
+      await screen.findByText("Париж.");
+
+      expect(shown()).toEqual([
+        ["assistant", `KOLEGA${intro.text}`],
+        ["user", "днес бягах 5 км"],
+        ["assistant", "ТреньорЗаписах 5 км."],
+        ["user", "коя е столицата на Франция?"],
+        ["assistant", "KOLEGAПариж."],
+      ]);
+    });
+
+    it("докато колегата пише, отговорът вече е с неговото име", async () => {
+      const { api, stream } = fakeApi([intro]);
+      render(<Chat api={api} />);
+
+      await write("днес бягах 5 км");
+      const reply = await stream(0);
+      reply.emit({ type: "user-message", message: message("user", "днес бягах 5 км") });
+      reply.emit({ type: "writer", colleague: null });
+      reply.emit({ type: "text-delta", text: "Това е за Треньора." });
+      expect(shown().at(-1)).toEqual(["assistant", "KOLEGAТова е за Треньора."]);
+
+      // KOLEGA предава: следващото съобщение го пише Треньорът.
+      reply.emit({ type: "writer", colleague: coach });
+      expect(screen.getByRole("status").textContent).toBe("Треньор пише…");
+      reply.emit({ type: "text-delta", text: "Записах" });
+      expect(shown().slice(-2)).toEqual([
+        ["assistant", "KOLEGAТова е за Треньора."],
+        ["assistant", "ТреньорЗаписах"],
+      ]);
+
+      // Накрая идват записаните съобщения и заместват писаното дотук.
+      reply.emit({ type: "message", message: message("assistant", "Това е за Треньора.") });
+      reply.emit({
+        type: "done",
+        message: { ...message("assistant", "Записах 5 км."), colleague: coach },
+      });
+      await reply.finish();
+
+      expect(shown().slice(-2)).toEqual([
+        ["assistant", "KOLEGAТова е за Треньора."],
+        ["assistant", "ТреньорЗаписах 5 км."],
+      ]);
+    });
+
+    it("при грешка след предаване писаното изчезва и остава „Опитай пак“", async () => {
+      const { api, stream } = fakeApi([intro]);
+      render(<Chat api={api} />);
+
+      await write("днес бягах 5 км");
+      const reply = await stream(0);
+      reply.emit({ type: "user-message", message: message("user", "днес бягах 5 км") });
+      reply.emit({ type: "writer", colleague: null });
+      reply.emit({ type: "text-delta", text: "Това е за Треньора." });
+      reply.emit({ type: "writer", colleague: coach });
+      reply.emit({ type: "text-delta", text: "Запис" });
+      reply.emit({ type: "error" });
+      await reply.finish();
+
+      expect(shown().at(-1)).toEqual(["user", "днес бягах 5 км"]);
+      expect(screen.getByRole("button", { name: t.chat.retry })).toBeTruthy();
+    });
+
+    it("когато KOLEGA пита кой колега, има бутон за всеки и изборът се праща", async () => {
+      const { api, stream } = fakeApi([
+        intro,
+        message("user", "купих маратонки за 60 лв"),
+        { ...message("assistant", "Кой да поеме това?"), choices: ["Треньор", "Финанси"] },
+      ]);
+      render(<Chat api={api} />);
+
+      const choices = await screen.findByRole("group", { name: t.chat.choose });
+      expect(
+        Array.from(choices.querySelectorAll("button")).map((button) => button.textContent),
+      ).toEqual(["Треньор", "Финанси"]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Финанси" }));
+
+      const reply = await stream(0);
+      expect(reply.kind).toBe("send");
+      expect(reply.text).toBe("Финанси");
+      // Докато тече отговорът, бутоните ги няма: изборът е направен.
+      expect(screen.queryByRole("group", { name: t.chat.choose })).toBeNull();
+    });
+
+    it("бутони има само под последното съобщение", async () => {
+      const { api } = fakeApi([
+        intro,
+        message("user", "купих маратонки за 60 лв"),
+        { ...message("assistant", "Кой да поеме това?"), choices: ["Треньор", "Финанси"] },
+        message("user", "Финанси"),
+        {
+          ...message("assistant", "Записах 60 лв."),
+          colleague: { id: "модул-2", name: "Финанси" },
+        },
+      ]);
+      render(<Chat api={api} />);
+
+      await screen.findByText("Записах 60 лв.");
+
+      expect(screen.queryByRole("group", { name: t.chat.choose })).toBeNull();
+    });
   });
 });

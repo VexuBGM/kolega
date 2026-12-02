@@ -1,8 +1,18 @@
+/** Колега, който участва в чата: модулът му и името, което стои над съобщенията му. */
+export type ChatColleague = {
+  id: string;
+  name: string;
+};
+
 /** Едно съобщение в чата, както го вижда приложението. */
 export type ChatMessage = {
   id: number;
   role: "user" | "assistant";
   text: string;
+  /** Кой колега е написал отговора. Без него (или `null`) отговорът е на KOLEGA. */
+  colleague?: ChatColleague | null;
+  /** Имена на колеги, между които KOLEGA пита потребителя да избере (бутони). */
+  choices?: string[];
   /** Момент на записване във формат ISO 8601. */
   createdAt: string;
 };
@@ -21,12 +31,17 @@ export type ChatSendRequest = {
  * Събитията в отговора на `POST /api/chat/messages` и `POST /api/chat/retry`.
  * Идват едно по едно, всяко на отделен ред като JSON (NDJSON):
  * - `user-message`: съобщението на потребителя е записано;
+ * - `writer`: започва ново съобщение и казва кой го пише (`null` е KOLEGA);
  * - `text-delta`: следващото парче от отговора;
+ * - `message`: записано е съобщение преди последното (казаното от KOLEGA преди предаване);
  * - `done`: отговорът е цял и е записан;
- * - `error`: моделът не успя; записаното дотук остава в историята.
+ * - `error`: моделът не успя; записаното дотук остава в историята. С `reason: "tool-calls"`
+ *   причината е, че моделът не успя да извика tool правилно и след поправките.
  */
 export type ChatStreamEvent =
   | { type: "user-message"; message: ChatMessage }
+  | { type: "writer"; colleague: ChatColleague | null }
   | { type: "text-delta"; text: string }
+  | { type: "message"; message: ChatMessage }
   | { type: "done"; message: ChatMessage }
-  | { type: "error" };
+  | { type: "error"; reason?: "tool-calls" };

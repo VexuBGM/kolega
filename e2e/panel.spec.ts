@@ -139,6 +139,23 @@ test("@modelcontextprotocol/ext-apps работи в iframe без allow-same-or
   expect(reply?.result?.structuredContent?.ok).toBe(true);
 });
 
+test("service worker-ът не застава между панела и сървъра", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+
+  const panelResponse = page.waitForResponse((response) =>
+    /\/api\/modules\/[^/]+\/panel$/.test(new URL(response.url()).pathname),
+  );
+  await page.getByRole("link", { name: /Треньор/ }).click();
+  const response = await panelResponse;
+
+  // Рамката идва направо от сървъра: с неговия CSP, а не от service worker-а.
+  expect(response.fromServiceWorker()).toBe(false);
+  expect(await response.headerValue("content-security-policy")).toContain("sandbox allow-scripts");
+  const frame = await panelFrame(page);
+  await expect(frame.getByTestId("total-count")).toHaveText(/^\d+$/);
+});
+
 test("отварям панела на Треньора и виждам тренировките от базата", async ({ page, request }) => {
   const moduleId = await trainerId(request);
   const kind = unique("Дълго бягане");

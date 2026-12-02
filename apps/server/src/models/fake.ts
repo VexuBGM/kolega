@@ -36,6 +36,9 @@ export type FakeAnswer =
       error?: string;
     };
 
+/** Зададен отговор: готов или сметнат от това, което моделът е получил при извикването. */
+export type FakeReply = FakeAnswer | ((call: StreamOptions) => FakeAnswer);
+
 /** Какво е получил фалшивият модел при едно извикване. */
 export type FakeCall = {
   modelId: string;
@@ -84,25 +87,25 @@ function streamOf(answer: FakeAnswer, chunkDelayInMs: number | null) {
  * се трупа какво е получил моделът.
  */
 export function createFakeProvider(
-  answers: Record<string, FakeAnswer[]>,
+  answers: Record<string, FakeReply[]>,
   options: { calls?: FakeCall[] } = {},
 ): ModelProvider {
   const queues = new Map(Object.entries(answers).map(([id, list]) => [id, [...list]]));
 
-  function next(modelId: string): FakeAnswer {
+  function next(modelId: string, call: StreamOptions): FakeAnswer {
     const answer = queues.get(modelId)?.shift();
     if (answer === undefined) {
       throw new Error(`Фалшивият модел „${modelId}“ няма зададен отговор за това извикване.`);
     }
-    return answer;
+    return typeof answer === "function" ? answer(call) : answer;
   }
 
   return (modelId) =>
     new MockLanguageModelV4({
       provider: "fake",
       modelId,
-      doGenerate: async () => {
-        const answer = next(modelId);
+      doGenerate: async (callOptions) => {
+        const answer = next(modelId, callOptions);
         if (typeof answer !== "string") {
           throw new Error("Фалшивият модел поддържа стъпки с tools само при streaming.");
         }
@@ -115,13 +118,16 @@ export function createFakeProvider(
       },
       doStream: async (callOptions) => {
         options.calls?.push({ modelId, options: callOptions });
-        return { stream: streamOf(next(modelId), null) };
+        return { stream: streamOf(next(modelId, callOptions), null) };
       },
     });
 }
 
 /** Съобщение с този знак кара ехо модела да падне при първия опит и да мине при втория. */
 export const ECHO_FAIL_MARK = "[грешка]";
+
+/** Съобщение с този знак кара ехо модела да вика tool, който не съществува, при всеки опит. */
+export const ECHO_BAD_TOOL_MARK = "[инструмент]";
 
 export function echoAnswer(text: string): string {
   return `Чух те: „${text}“. Аз съм фалшивият модел за проби и отговарям без истински AI.`;
@@ -152,9 +158,11 @@ export function createEchoProvider(options: { chunkDelayInMs: number }): ModelPr
         if (fails) {
           failedOnce.add(text);
         }
-        const answer = fails
-          ? { text: "Започвам да отговарям, но", error: "Ехо моделът падна нарочно." }
-          : echoAnswer(text);
+        const answer = text.includes(ECHO_BAD_TOOL_MARK)
+          ? { toolCalls: [{ toolName: "несъществуващ", input: {} }] }
+          : fails
+            ? { text: "Започвам да отговарям, но", error: "Ехо моделът падна нарочно." }
+            : echoAnswer(text);
         return { stream: streamOf(answer, options.chunkDelayInMs) };
       },
     });

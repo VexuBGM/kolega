@@ -31,6 +31,8 @@ export default defineConfig({
       ANTHROPIC_API_KEY: "",
       // KOLEGA говори с ехо модела: без мрежа и без ключ.
       KOLEGA_MODEL_KOLEGA: "fake:echo",
+      // Колегите също: по име се стига до тях и без моделът да предава.
+      KOLEGA_MODEL_COLLEAGUE: "fake:echo",
     },
   },
 });

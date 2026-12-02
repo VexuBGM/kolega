@@ -1,0 +1,191 @@
+import type { ChatColleague, ChatMessage, ChatStreamEvent, ModelRole } from "@kolega/shared";
+import type { ModelMessage } from "ai";
+import { openDataEntry } from "../data/entry.ts";
+import type { Db } from "../db/client.ts";
+import { t } from "../i18n/bg.ts";
+import type { ModelLayer } from "../models/layer.ts";
+import { type CatalogueEntry, currentSpec, listCatalogue } from "../modules/store.ts";
+import { type AgentResult, type AgentTool, type AgentUsage, runAgent } from "./agent.ts";
+import { recordTools } from "./colleague-tools.ts";
+import {
+  calledByName,
+  colleagueInstructions,
+  HANDOFF_TOOL,
+  handoffTool,
+  KOLEGA_NAME,
+  RETURN_TOOL,
+  returnTool,
+} from "./colleagues.ts";
+import { kolegaInstructions, loadVoice } from "./kolega.ts";
+import { addMessage, listMessages, type ReplyDetails } from "./store.ts";
+
+export type TurnDeps = {
+  db: Db;
+  models: ModelLayer;
+  /** Часовникът: от него колегата знае коя дата е днес. */
+  now: () => Date;
+};
+
+export type TurnResult = {
+  /** Съобщенията, записани в този ход, по реда им. Последното е отговорът. */
+  messages: ChatMessage[];
+};
+
+/**
+ * Разговорът във вида, в който го чете моделът. Представянето в началото се пропуска:
+ * то е в инструкциите, а разговорът за модела започва със съобщение на потребителя.
+ * Отговорите на други участници носят името им, за да се знае кой какво е казал.
+ */
+function toModelMessages(history: ChatMessage[], reader: ChatColleague | null): ModelMessage[] {
+  const firstUser = history.findIndex((message) => message.role === "user");
+  return history.slice(Math.max(firstUser, 0)).map((message) => {
+    const writer = message.colleague ?? null;
+    const own = message.role === "user" || writer?.id === reader?.id;
+    return {
+      role: message.role,
+      content: own ? message.text : `[${writer?.name ?? KOLEGA_NAME}] ${message.text}`,
+    };
+  });
+}
+
+/**
+ * Един ход в чата: отговор на последното съобщение на потребителя.
+ *
+ * Започва активният участник: този, когото потребителят е повикал по име, а иначе авторът
+ * на последния отговор. KOLEGA вижда само каталога и може да предаде разговора; колегата
+ * получава инструкциите и tools си чак тук и може да върне разговора. Всеки участва най-много
+ * веднъж в един ход, затова предаването не може да се завърти в кръг.
+ */
+export async function runTurn(
+  deps: TurnDeps,
+  ownerId: string,
+  options: {
+    emit?: (event: ChatStreamEvent) => Promise<void>;
+    /** Вика се след всяко извикване на агент, и когато ходът после се провали. */
+    onUsage?: (role: ModelRole, usage: AgentUsage) => void;
+  } = {},
+): Promise<TurnResult> {
+  const emit = options.emit ?? (async () => {});
+  const [history, catalogue] = await Promise.all([
+    listMessages(deps.db, ownerId),
+    listCatalogue(deps.db, ownerId),
+  ]);
+  const saved: ChatMessage[] = [];
+  /** Казаното преди предаване. Записва се чак с отговора, за да може неуспешен ход да се опита пак. */
+  const kept: { text: string; colleague: ChatColleague | null }[] = [];
+  /** Кои колеги вече са участвали в този ход. */
+  const took = new Set<string>();
+  let kolegaTook = false;
+
+  const lastUser = history.findLast((message) => message.role === "user");
+  const lastReply = history.findLast((message) => message.role === "assistant");
+  const called = lastUser ? calledByName(lastUser.text, catalogue) : undefined;
+  const activeId = called === undefined ? lastReply?.colleague?.id : called?.moduleId;
+  let active: CatalogueEntry | null =
+    catalogue.find((entry) => entry.moduleId === activeId) ?? null;
+
+  async function save(text: string, details: ReplyDetails) {
+    const message = await addMessage(deps.db, ownerId, "assistant", text, details);
+    saved.push(message);
+    return message;
+  }
+
+  async function run(
+    role: ModelRole,
+    writer: ChatColleague | null,
+    agent: { instructions: string; tools: Record<string, AgentTool> },
+  ): Promise<AgentResult> {
+    const pending: Promise<void>[] = [];
+    let announced = false;
+    const reply = await runAgent({
+      model: deps.models.modelFor(role),
+      instructions: agent.instructions,
+      messages: toModelMessages(history, writer),
+      tools: agent.tools,
+      onTextDelta: (text) => {
+        if (!announced) {
+          announced = true;
+          pending.push(emit({ type: "writer", colleague: writer }));
+        }
+        pending.push(emit({ type: "text-delta", text }));
+      },
+    });
+    await Promise.all(pending);
+    options.onUsage?.(role, reply.usage);
+    return reply;
+  }
+
+  /**
+   * Записва съобщенията от хода и обявява края на отговора. Казаното преди предаване
+   * остава като отделно съобщение на този, който го е казал.
+   */
+  async function finish(text: string, details: ReplyDetails): Promise<TurnResult> {
+    if (text.trim() === "") {
+      throw new Error("Моделът върна празен отговор.");
+    }
+    for (const earlier of kept) {
+      const message = await save(earlier.text, { colleague: earlier.colleague });
+      await emit({ type: "message", message });
+    }
+    await emit({ type: "done", message: await save(text, details) });
+    return { messages: saved };
+  }
+
+  function keep(text: string, colleague: ChatColleague | null) {
+    if (text.trim() !== "") {
+      kept.push({ text, colleague });
+    }
+  }
+
+  while (true) {
+    if (active === null) {
+      kolegaTook = true;
+      const offered = catalogue.filter((entry) => !took.has(entry.moduleId));
+      const reply = await run("kolega", null, {
+        instructions: kolegaInstructions(await loadVoice(deps.db, ownerId), catalogue),
+        tools: offered.length > 0 ? { [HANDOFF_TOOL]: handoffTool(offered) } : {},
+      });
+      if (reply.final?.toolName !== HANDOFF_TOOL) {
+        return finish(reply.text, { colleague: null });
+      }
+      const { colleagues } = reply.final.input as { colleagues: string[] };
+      const names = [...new Set(colleagues)];
+      const next = offered.find((entry) => entry.name === names[0]);
+      if (names.length > 1 || !next) {
+        // Няколко подходящи: потребителят избира с бутон, а бутонът праща името.
+        return finish(reply.text.trim() === "" ? t.kolega.chooseColleague : reply.text, {
+          colleague: null,
+          choices: names,
+        });
+      }
+      keep(reply.text, null);
+      active = next;
+      continue;
+    }
+
+    took.add(active.moduleId);
+    const colleague = { id: active.moduleId, name: active.name };
+    const scope = { ownerId, moduleId: active.moduleId };
+    // Инструкциите и tools на колегата се зареждат чак сега, при предаването.
+    const [current, entry] = await Promise.all([
+      currentSpec(deps.db, scope),
+      openDataEntry(deps.db, scope),
+    ]);
+    if (!current) {
+      throw new Error(`Модулът на колегата „${active.name}“ няма спецификация.`);
+    }
+    const canReturn = !kolegaTook;
+    const reply = await run("colleague", colleague, {
+      instructions: colleagueInstructions(current.spec, { now: deps.now(), canReturn }),
+      tools: {
+        ...recordTools(entry, current.spec),
+        ...(canReturn ? { [RETURN_TOOL]: returnTool() } : {}),
+      },
+    });
+    if (reply.final?.toolName !== RETURN_TOOL) {
+      return finish(reply.text, { colleague });
+    }
+    keep(reply.text, colleague);
+    active = null;
+  }
+}
