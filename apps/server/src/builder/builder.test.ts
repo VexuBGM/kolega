@@ -354,7 +354,7 @@ describe("строителят", () => {
     });
   });
 
-  it("ако сферата вече има колега, KOLEGA предлага разширяване, а не втори колега", async () => {
+  it("ако сферата вече има колега, KOLEGA предлага промяна, а не втори колега", async () => {
     await ensureSampleModule(database.db, LOCAL_OWNER);
     const { app, calls } = appWith({
       kolega: [
@@ -366,7 +366,7 @@ describe("строителят", () => {
     await history(app);
 
     await send(app, "искам колега за тренировките ми");
-    expect(system(calls.kolega[0])).toContain("предложи вместо това да разшириш него");
+    expect(system(calls.kolega[0])).toContain("предложи вместо това да го промениш");
 
     const reply = await send(app, "да");
     expect(seen(calls.kolega[2])).toContain(t.builder.exists("Треньор"));

@@ -46,6 +46,10 @@ export const moduleVersions = pgTable(
     panelBuildKey: text("panel_build_key"),
     /** Грешката от последната сборка като текст, ако кодът не се събира. */
     panelBuildError: text("panel_build_error"),
+    /** От коя версия е направена с промяна (#64). Първата версия няма такава. */
+    parentVersion: integer("parent_version"),
+    /** Кратко описание на промяната за списъка с версии. Първата версия няма. */
+    summary: text("summary"),
     createdAt: createdAt(),
   },
   (table) => [unique().on(table.moduleId, table.version)],
@@ -73,6 +77,11 @@ export const records = pgTable(
     type: text("type").notNull(),
     fields: jsonb("fields").$type<Record<string, unknown>>().notNull(),
     goalId: text("goal_id"),
+    /**
+     * С коя версия на модула е направен записът (#64). Ако тази версия се отмени,
+     * записът се скрива, а при връщането ѝ се показва пак. Старите записи нямат версия.
+     */
+    moduleVersion: integer("module_version"),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),

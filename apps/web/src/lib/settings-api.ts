@@ -3,6 +3,8 @@ import type {
   ModelSettingRequest,
   ModelSettingsResponse,
   ModuleSummary,
+  ModuleVersion,
+  ModuleVersionsResponse,
   TrashEntry,
   TrashResponse,
 } from "@kolega/shared";
@@ -55,6 +57,10 @@ export type ColleaguesApi = {
   remove(moduleId: string): Promise<void>;
   /** Връща колегата от кошчето с всичките му данни. */
   restore(moduleId: string): Promise<void>;
+  /** Версиите на колегата от най-новата (#64). */
+  versions(moduleId: string): Promise<ModuleVersion[]>;
+  /** Прави версията текуща: и спецификацията, и панела. */
+  restoreVersion(moduleId: string, version: number): Promise<void>;
 };
 
 export function createColleaguesApi(
@@ -77,6 +83,18 @@ export function createColleaguesApi(
     async restore(moduleId) {
       await ok(
         await fetchImpl(`/api/trash/${encodeURIComponent(moduleId)}/restore`, { method: "POST" }),
+      );
+    },
+    async versions(moduleId) {
+      const response = await fetchImpl(`/api/modules/${encodeURIComponent(moduleId)}/versions`);
+      return ((await (await ok(response)).json()) as ModuleVersionsResponse).versions;
+    },
+    async restoreVersion(moduleId, version) {
+      await ok(
+        await fetchImpl(
+          `/api/modules/${encodeURIComponent(moduleId)}/versions/${version}/restore`,
+          { method: "POST" },
+        ),
       );
     },
   };

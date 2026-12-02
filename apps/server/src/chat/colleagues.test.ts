@@ -1,6 +1,7 @@
 import type { ChatHistoryResponse, ChatStreamEvent } from "@kolega/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
+import { CHANGE_TOOL, REVERT_TOOL } from "../builder/change.ts";
 import { BUILD_TOOL } from "../builder/names.ts";
 import { openDataEntry } from "../data/entry.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
@@ -493,6 +494,9 @@ describe("колега в чата", () => {
         PROPOSE_TOOL,
         RETURN_TOOL,
         REMEMBER_TOOL,
+        // Промяна и отмяна на себе си със строителя (#64).
+        CHANGE_TOOL,
+        REVERT_TOOL,
       ]);
       const tools = JSON.stringify(calls.colleague[0]?.options.tools);
       expect(tools).toContain("тренировка");

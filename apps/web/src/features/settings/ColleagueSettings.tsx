@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { t } from "@/i18n/bg";
 import { type ColleaguesApi, colleaguesApi } from "@/lib/settings-api";
+import { ColleagueVersions } from "./ColleagueVersions";
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString("bg-BG", { day: "numeric", month: "long", year: "numeric" });
@@ -26,6 +27,8 @@ export function ColleagueSettings({
   const [failure, setFailure] = useState<"load" | "action" | null>(null);
   /** Колегата, чието изтриване чака потвърждение. */
   const [confirming, setConfirming] = useState<string | null>(null);
+  /** Колегата, чиито версии са отворени (#64). */
+  const [showing, setShowing] = useState<string | null>(null);
 
   const reload = useCallback(
     () =>
@@ -80,16 +83,29 @@ export function ColleagueSettings({
                         <Avatar name={colleague.name} size="sm" />
                         <span className="truncate">{colleague.name}</span>
                       </span>
-                      {confirming !== colleague.id && (
+                      <span className="flex gap-1">
                         <Button
                           variant="ghost"
-                          aria-label={t.settings.deleteColleagueLabel(colleague.name)}
-                          onClick={() => setConfirming(colleague.id)}
+                          aria-label={t.settings.versionsLabel(colleague.name)}
+                          aria-expanded={showing === colleague.id}
+                          onClick={() => setShowing(showing === colleague.id ? null : colleague.id)}
                         >
-                          {t.settings.deleteColleague}
+                          {t.settings.versions}
                         </Button>
-                      )}
+                        {confirming !== colleague.id && (
+                          <Button
+                            variant="ghost"
+                            aria-label={t.settings.deleteColleagueLabel(colleague.name)}
+                            onClick={() => setConfirming(colleague.id)}
+                          >
+                            {t.settings.deleteColleague}
+                          </Button>
+                        )}
+                      </span>
                     </div>
+                    {showing === colleague.id && (
+                      <ColleagueVersions api={api} moduleId={colleague.id} name={colleague.name} />
+                    )}
                     {confirming === colleague.id && (
                       <div
                         role="alertdialog"

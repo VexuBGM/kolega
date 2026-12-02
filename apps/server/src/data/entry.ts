@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, isNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { type RecordSnapshot, recordChanges, records } from "../db/schema.ts";
 import { GOAL_TYPE, type ModuleSpec, type RecordType } from "../modules/spec.ts";
 import { currentSpec } from "../modules/store.ts";
+import { visibleVersions } from "../modules/versions.ts";
 import { emitRecordChange } from "./events.ts";
 import { checkFields, checkValue, type FieldIssue, isDate } from "./validate.ts";
 
@@ -123,6 +124,8 @@ export type DataEntry = {
    */
   revert(changeId: number, author: Author): Promise<StoredRecord | null>;
   goalProgress(goalId: string): Promise<GoalProgress>;
+  /** Id-тата на записите от този тип, които имат стойност в полето (#64). */
+  withField(type: string, field: string): Promise<string[]>;
 };
 
 type Executor = Pick<Db, "select" | "insert" | "update">;
@@ -156,23 +159,32 @@ export async function openDataEntry(
   db: Db,
   scope: { ownerId: string; moduleId: string },
 ): Promise<DataEntry> {
-  const current = await currentSpec(db, scope);
-  if (!current) {
+  const [current, versions] = await Promise.all([
+    currentSpec(db, scope),
+    visibleVersions(db, scope),
+  ]);
+  if (!current || !versions) {
     throw new DataError("not_found", "Няма такъв модул.");
   }
-  return createDataEntry(db, scope, current.spec);
+  return createDataEntry(db, scope, current.spec, { ...versions, current: current.version });
 }
 
 function createDataEntry(
   db: Db,
   scope: { ownerId: string; moduleId: string },
   spec: ModuleSpec,
+  versions: { current: number; lineage: number[] },
 ): DataEntry {
   const types = new Map<string, RecordType>(
     [GOAL_TYPE, ...spec.recordTypes].map((type) => [type.name, type]),
   );
   /** Границата на модула: това условие влиза във всяка заявка на входа. */
-  const inModule = and(eq(records.ownerId, scope.ownerId), eq(records.moduleId, scope.moduleId));
+  const inModule = and(
+    eq(records.ownerId, scope.ownerId),
+    eq(records.moduleId, scope.moduleId),
+    // Записите на отменена версия са скрити, докато версията не се върне (#64).
+    or(isNull(records.moduleVersion), inArray(records.moduleVersion, versions.lineage)),
+  );
 
   async function find(
     executor: Executor,
@@ -348,7 +360,13 @@ function createDataEntry(
         await check(tx, input.type, snapshot);
         const [row] = await tx
           .insert(records)
-          .values({ ...scope, id: randomUUID(), type: input.type, ...snapshot })
+          .values({
+            ...scope,
+            id: randomUUID(),
+            type: input.type,
+            ...snapshot,
+            moduleVersion: versions.current,
+          })
           .returning();
         if (!row) {
           throw new Error("Записът не се добави.");
@@ -517,6 +535,22 @@ function createDataEntry(
       const measured = await totals([...linked, eq(records.type, measureType)], measureField);
       const value = measured.sum ?? 0;
       return { goalId: goal.id, records: count, value, target, share: value / target };
+    },
+
+    async withField(type, field) {
+      const rows = await db
+        .select({ id: records.id })
+        .from(records)
+        .where(
+          and(
+            inModule,
+            eq(records.type, type),
+            isNull(records.deletedAt),
+            sql`${records.fields} ? ${field}`,
+          ),
+        )
+        .orderBy(asc(records.createdAt), asc(records.id));
+      return rows.map((row) => row.id);
     },
   };
 }

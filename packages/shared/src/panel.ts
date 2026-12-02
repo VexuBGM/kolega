@@ -118,3 +118,19 @@ export type ModuleSummary = {
 export type ModulesResponse = { modules: ModuleSummary[] };
 
 export type ModuleDetails = ModuleSummary & { panel: PanelStatus };
+
+/** Една версия на колега (#64). Моментът е във формат ISO 8601. */
+export type ModuleVersion = {
+  version: number;
+  /** Кратко описание на промяната. Първата версия няма. */
+  summary: string | null;
+  createdAt: string;
+  /** Тази версия е текущата. */
+  current: boolean;
+};
+
+/**
+ * Отговорът на `GET /api/modules/:id/versions`, от най-новата версия. Версия се връща
+ * с `POST /api/modules/:id/versions/:version/restore`.
+ */
+export type ModuleVersionsResponse = { versions: ModuleVersion[] };
