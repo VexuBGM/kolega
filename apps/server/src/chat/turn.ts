@@ -3,6 +3,7 @@ import type { ModelMessage } from "ai";
 import { openDataEntry } from "../data/entry.ts";
 import type { Db } from "../db/client.ts";
 import { t } from "../i18n/bg.ts";
+import { openMemory } from "../memory/agent-memory.ts";
 import type { ModelLayer } from "../models/layer.ts";
 import { type CatalogueEntry, currentSpec, listCatalogue } from "../modules/store.ts";
 import { type AgentResult, type AgentTool, type AgentUsage, runAgent } from "./agent.ts";
@@ -141,9 +142,15 @@ export async function runTurn(
     if (active === null) {
       kolegaTook = true;
       const offered = catalogue.filter((entry) => !took.has(entry.moduleId));
+      const memory = await openMemory(deps.db, { ownerId, moduleId: null });
       const reply = await run("kolega", null, {
-        instructions: kolegaInstructions(await loadVoice(deps.db, ownerId), catalogue),
-        tools: offered.length > 0 ? { [HANDOFF_TOOL]: handoffTool(offered) } : {},
+        instructions: memory.instructions(
+          kolegaInstructions(await loadVoice(deps.db, ownerId), catalogue),
+        ),
+        tools: {
+          ...(offered.length > 0 ? { [HANDOFF_TOOL]: handoffTool(offered) } : {}),
+          ...memory.tools,
+        },
       });
       if (reply.final?.toolName !== HANDOFF_TOOL) {
         return finish(reply.text, { colleague: null });
@@ -167,19 +174,23 @@ export async function runTurn(
     const colleague = { id: active.moduleId, name: active.name };
     const scope = { ownerId, moduleId: active.moduleId };
     // Инструкциите и tools на колегата се зареждат чак сега, при предаването.
-    const [current, entry] = await Promise.all([
+    const [current, entry, memory] = await Promise.all([
       currentSpec(deps.db, scope),
       openDataEntry(deps.db, scope),
+      openMemory(deps.db, scope),
     ]);
     if (!current) {
       throw new Error(`Модулът на колегата „${active.name}“ няма спецификация.`);
     }
     const canReturn = !kolegaTook;
     const reply = await run("colleague", colleague, {
-      instructions: colleagueInstructions(current.spec, { now: deps.now(), canReturn }),
+      instructions: memory.instructions(
+        colleagueInstructions(current.spec, { now: deps.now(), canReturn }),
+      ),
       tools: {
         ...recordTools(entry, current.spec),
         ...(canReturn ? { [RETURN_TOOL]: returnTool() } : {}),
+        ...memory.tools,
       },
     });
     if (reply.final?.toolName !== RETURN_TOOL) {

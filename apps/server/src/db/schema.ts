@@ -101,3 +101,4 @@ export const recordChanges = pgTable(
 );
 
 export * from "./chat-schema.ts";
+export * from "./memory-schema.ts";
