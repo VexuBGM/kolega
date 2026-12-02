@@ -1,6 +1,7 @@
 import type { ChatColleague, ChatMessage, ChatStreamEvent, ModelRole } from "@kolega/shared";
 import type { ModelMessage } from "ai";
 import {
+  afterColleague,
   afterKolega,
   type BuilderContext,
   continueBuild,
@@ -9,6 +10,7 @@ import {
   openBuild,
   withoutBuilds,
 } from "../builder/builder.ts";
+import { changeTools } from "../builder/change.ts";
 import { openDataEntry } from "../data/entry.ts";
 import type { Db } from "../db/client.ts";
 import { documentContext, withDocuments } from "../documents/context.ts";
@@ -268,7 +270,9 @@ export async function runTurn(
         memory.instructions(colleagueInstructions(current.spec, { now: deps.now(), canReturn })) +
           askInstructions(chain, active) +
           proposals.instructions(active) +
-          news.instructions,
+          news.instructions +
+          // Промяната и отмяната минават през строителя, а той е само в главния чат (#64).
+          (chat === null ? t.builder.change.forColleague.join("\n") : ""),
         documents.text,
       ),
       tools: {
@@ -278,10 +282,16 @@ export async function runTurn(
         ...proposals.tools(active),
         ...(canReturn ? { [RETURN_TOOL]: returnTool() } : {}),
         ...memory.tools,
+        ...(chat === null ? changeTools() : {}),
       },
     });
     // Съдбата на предложенията се казва само веднъж.
     await news.seen();
+    const changing = await afterColleague(builder, colleague, reply.final);
+    if (changing) {
+      keep(reply.text, colleague);
+      return finish(changing.text, changing.details);
+    }
     if (reply.final?.toolName !== RETURN_TOOL) {
       return finish(reply.text, { colleague });
     }

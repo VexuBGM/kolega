@@ -10,6 +10,7 @@ import { DEFAULT_MODELS } from "./models/config.ts";
 import { createModelLayer, defaultProviders, type ModelLayer } from "./models/layer.ts";
 import { modelSettingsRoutes } from "./models/settings.ts";
 import { trashRoutes } from "./modules/trash.ts";
+import { versionRoutes } from "./modules/versions.ts";
 import { buildPanel, type PanelBuilder } from "./panel/build.ts";
 import { panelCatalogRoutes } from "./panel/catalog.ts";
 import { moduleRoutes } from "./panel/routes.ts";
@@ -60,6 +61,7 @@ export function createApp(deps: {
     "/api/modules",
     moduleRoutes({ db: deps.db, buildPanel: deps.buildPanel ?? buildPanel }),
   );
+  app.route("/api/modules", versionRoutes({ db: deps.db }));
   app.route("/api/settings/models", modelSettingsRoutes({ db: deps.db, models }));
   app.route("/api/trash", trashRoutes({ db: deps.db, now, documents: deps.documents }));
   if (deps.documents) {

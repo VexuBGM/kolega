@@ -5,6 +5,8 @@ export type SpecDraft = {
   name?: string;
   description?: string;
   recordTypes?: unknown[];
+  /** Връзките към други колеги: строителят не ги сменя, но промяната ги пази (#64). */
+  links?: unknown[];
   purposes?: string[];
   instructions?: string;
   panel?: string;
@@ -19,8 +21,19 @@ export const builds = pgTable("builds", {
   ownerId: text("owner_id").notNull(),
   /** Заявката от KOLEGA с 1–2 изречения. */
   request: text("request").notNull(),
-  /** `open` води строителят, `paused` е чернова, докато говори KOLEGA, `done` е включен колега. */
-  state: text("state", { enum: ["open", "paused", "done"] }).notNull(),
+  /**
+   * `open` води строителят, `paused` е чернова, докато говори KOLEGA, `done` е включен
+   * колега или приета промяна, `cancelled` е отказана промяна или отмяна (#64).
+   */
+  state: text("state", { enum: ["open", "paused", "done", "cancelled"] }).notNull(),
+  /** Промяна на готов колега (#64): кой е той. Празно значи нов колега. */
+  moduleId: text("module_id"),
+  /** Версията на колегата, от която тръгва промяната. */
+  baseVersion: integer("base_version"),
+  /** Краткото описание на промяната: влиза в списъка с версии. */
+  summary: text("summary"),
+  /** Отмяна (#64): към коя версия да се върне колегата след потвърждение. */
+  revertTo: integer("revert_to"),
   /** Колко подробно да пита строителят. Празно значи, че потребителят още не е избрал. */
   detail: text("detail", { enum: ["detailed", "medium", "short", "auto"] }),
   spec: jsonb("spec").$type<SpecDraft>().notNull().default({}),
