@@ -626,7 +626,9 @@ test.describe("панелът се вижда добре на телефон и 
     expect(panel?.width).toBe(390);
     // Под панела е само лентата на чата (#72).
     const bar = await page.getByRole("button", { name: "Отвори чата" }).boundingBox();
-    expect((panel?.y ?? 0) + (panel?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
+    const gap = (bar?.y ?? 0) - ((panel?.y ?? 0) + (panel?.height ?? 0));
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(12);
     await expectNoSidewaysScroll(page, frame);
 
     // Числата са по две на ред.

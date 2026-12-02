@@ -70,7 +70,10 @@ test.describe("390 px", () => {
     expect(panel.x).toBe(0);
     expect(panel.width).toBe(phone.width);
     const strip = await bar(page).boundingBox();
-    expect(strip?.y ?? 0).toBeGreaterThanOrEqual(panel.y + panel.height);
+    // Панелът стига до лентата: между тях е само отстоянието около нея.
+    const gap = (strip?.y ?? 0) - (panel.y + panel.height);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(12);
     expect((strip?.y ?? 0) + (strip?.height ?? 0)).toBeLessThanOrEqual(phone.height);
     // Лентата показва автора и текста на последното съобщение, не „Зареждам“.
     await expect(bar(page)).toContainText(/KOLEGA|Треньор|Ти/);
@@ -204,6 +207,7 @@ test.describe("1280 px", () => {
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Колеги" });
     await expect(nav.getByRole("link", { name: /Треньор/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: "KOLEGA" })).toBeVisible();
     await expect(page.getByRole("link", { name: "KOLEGA", exact: true })).toHaveAttribute(
       "aria-current",
       "page",

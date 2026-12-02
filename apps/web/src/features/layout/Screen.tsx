@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { Avatar } from "@/components/ui/avatar";
+import { Logo } from "@/components/ui/logo";
 import { Chat } from "@/features/chat/Chat";
 import { ColleagueList, colleaguePath } from "@/features/colleagues/ColleagueList";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
@@ -75,7 +76,7 @@ function lastLine(last: ChatMessage | undefined, owner: string, loaded: boolean)
 function TopNav(props: { current?: string; load: () => Promise<ModuleSummary[]> }) {
   return (
     <header className="hidden items-center gap-6 border-b px-4 py-2 lg:flex">
-      <span className="font-display font-semibold text-lg tracking-tight">{t.chat.kolegaName}</span>
+      <Logo />
       <div className="flex min-w-0 flex-1 items-center gap-1">
         <a
           href="/"

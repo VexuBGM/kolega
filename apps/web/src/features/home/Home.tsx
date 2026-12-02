@@ -1,6 +1,7 @@
 import type { ModuleSummary } from "@kolega/shared";
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
+import { Logo } from "@/components/ui/logo";
 import { colleaguePath } from "@/features/colleagues/ColleagueList";
 import { HealthStatus } from "@/features/health/HealthStatus";
 import { Screen, SettingsLink } from "@/features/layout/Screen";
@@ -30,9 +31,7 @@ export function Home(props: { api?: ChatApi; loadColleagues?: () => Promise<Modu
       {({ openChat }) => (
         <>
           <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2 lg:hidden">
-            <span className="font-display font-semibold text-lg tracking-tight">
-              {t.chat.kolegaName}
-            </span>
+            <Logo />
             <div className="flex items-center gap-2">
               <SettingsLink />
               <ThemeToggle />
