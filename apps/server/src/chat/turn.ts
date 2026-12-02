@@ -5,6 +5,7 @@ import type { Db } from "../db/client.ts";
 import { t } from "../i18n/bg.ts";
 import { openMemory } from "../memory/agent-memory.ts";
 import type { ModelLayer } from "../models/layer.ts";
+import { modelsOf } from "../models/settings.ts";
 import { type CatalogueEntry, currentSpec, listCatalogue } from "../modules/store.ts";
 import { type AgentResult, type AgentTool, type AgentUsage, runAgent } from "./agent.ts";
 import { recordTools } from "./colleague-tools.ts";
@@ -64,29 +65,41 @@ export async function runTurn(
     emit?: (event: ChatStreamEvent) => Promise<void>;
     /** Вика се след всяко извикване на агент, и когато ходът после се провали. */
     onUsage?: (role: ModelRole, usage: AgentUsage) => void;
+    /**
+     * Отделният чат на този колега (#67): отговаря само той, без KOLEGA и без предаване.
+     * Записите и паметта са общи с главния чат, съобщенията са отделни.
+     */
+    chat?: string;
   } = {},
 ): Promise<TurnResult> {
   const emit = options.emit ?? (async () => {});
-  const [history, catalogue] = await Promise.all([
-    listMessages(deps.db, ownerId),
+  const chat = options.chat ?? null;
+  const [history, catalogue, models] = await Promise.all([
+    listMessages(deps.db, ownerId, chat),
     listCatalogue(deps.db, ownerId),
+    // Изборът от настройките важи от следващия ход.
+    modelsOf(deps.db, deps.models, ownerId),
   ]);
   const saved: ChatMessage[] = [];
   /** Казаното преди предаване. Записва се чак с отговора, за да може неуспешен ход да се опита пак. */
   const kept: { text: string; colleague: ChatColleague | null }[] = [];
   /** Кои колеги вече са участвали в този ход. */
   const took = new Set<string>();
-  let kolegaTook = false;
+  // В отделния чат на колега няма към кого да върне разговора.
+  let kolegaTook = chat !== null;
 
   const lastUser = history.findLast((message) => message.role === "user");
   const lastReply = history.findLast((message) => message.role === "assistant");
   const called = lastUser ? calledByName(lastUser.text, catalogue) : undefined;
-  const activeId = called === undefined ? lastReply?.colleague?.id : called?.moduleId;
+  const activeId = chat ?? (called === undefined ? lastReply?.colleague?.id : called?.moduleId);
   let active: CatalogueEntry | null =
     catalogue.find((entry) => entry.moduleId === activeId) ?? null;
+  if (chat !== null && active === null) {
+    throw new Error("Колегата на този чат го няма.");
+  }
 
   async function save(text: string, details: ReplyDetails) {
-    const message = await addMessage(deps.db, ownerId, "assistant", text, details);
+    const message = await addMessage(deps.db, ownerId, "assistant", text, { ...details, chat });
     saved.push(message);
     return message;
   }
@@ -99,7 +112,7 @@ export async function runTurn(
     const pending: Promise<void>[] = [];
     let announced = false;
     const reply = await runAgent({
-      model: deps.models.modelFor(role),
+      model: models.modelFor(role),
       instructions: agent.instructions,
       messages: toModelMessages(history, writer),
       tools: agent.tools,

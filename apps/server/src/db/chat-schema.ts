@@ -16,6 +16,8 @@ export const chatMessages = pgTable(
     moduleId: text("module_id"),
     /** Имена на колеги, между които KOLEGA пита потребителя да избере. */
     choices: jsonb("choices").$type<string[]>(),
+    /** Отделният чат на колега, в който е съобщението (#67). Празно значи главният чат. */
+    chatModuleId: text("chat_module_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("chat_messages_owner_idx").on(table.ownerId, table.id)],

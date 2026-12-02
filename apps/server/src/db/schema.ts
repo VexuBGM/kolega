@@ -14,13 +14,17 @@ export const appMeta = pgTable("app_meta", {
   value: text("value").notNull(),
 });
 
-/** Един модул (колега). Какъв е, казва текущата му версия в `module_versions`. */
+/**
+ * Един модул (колега). Какъв е, казва текущата му версия в `module_versions`.
+ * Изтритият колега е в кошчето с `deleted_at`: връща се оттам или след 30 дни се трие завинаги (#67).
+ */
 export const modules = pgTable("modules", {
   id: text("id").primaryKey(),
   ownerId: ownerId(),
   name: text("name").notNull(),
   currentVersion: integer("current_version").notNull(),
   createdAt: createdAt(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });
 
 /** Версия на модула: спецификацията му като Markdown, както е заредена (ADR 0001). */

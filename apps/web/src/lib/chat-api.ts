@@ -52,17 +52,21 @@ async function readEvents(response: Response, onEvent: OnEvent): Promise<void> {
   }
 }
 
-export function createChatApi(fetchImpl: Fetch = (input, init) => fetch(input, init)): ChatApi {
+/** `base` е адресът на чата: главният или отделният чат на колега (#67). */
+export function createChatApi(
+  fetchImpl: Fetch = (input, init) => fetch(input, init),
+  base = "/api/chat",
+): ChatApi {
   return {
     async load() {
-      const response = await fetchImpl("/api/chat");
+      const response = await fetchImpl(base);
       if (!response.ok) {
         throw new Error(`Неочакван отговор от сървъра: ${response.status}`);
       }
       return ((await response.json()) as ChatHistoryResponse).messages;
     },
     async send(text, onEvent) {
-      const response = await fetchImpl("/api/chat/messages", {
+      const response = await fetchImpl(`${base}/messages`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ text } satisfies ChatSendRequest),
@@ -70,9 +74,13 @@ export function createChatApi(fetchImpl: Fetch = (input, init) => fetch(input, i
       await readEvents(response, onEvent);
     },
     async retry(onEvent) {
-      await readEvents(await fetchImpl("/api/chat/retry", { method: "POST" }), onEvent);
+      await readEvents(await fetchImpl(`${base}/retry`, { method: "POST" }), onEvent);
     },
   };
 }
 
 export const chatApi: ChatApi = createChatApi();
+
+/** Отделният чат на колегата: своя история, общи записи и памет с главния чат. */
+export const colleagueChatApi = (moduleId: string): ChatApi =>
+  createChatApi(undefined, `/api/chat/kolegi/${encodeURIComponent(moduleId)}`);
