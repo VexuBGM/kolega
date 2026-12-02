@@ -19,8 +19,14 @@ export function colleagueIdFromPath(pathname: string): string | undefined {
   return id === "" || id.includes("/") ? undefined : id;
 }
 
-/** Лента с колегите. Всеки води към своя екран с панела. */
-export function ColleagueList({ load = fetchModules }: { load?: () => Promise<ModuleSummary[]> }) {
+/** Лента с колегите. Всеки води към своя екран с панела; `current` е отвореният. */
+export function ColleagueList({
+  load = fetchModules,
+  current,
+}: {
+  load?: () => Promise<ModuleSummary[]>;
+  current?: string | undefined;
+}) {
   const [modules, setModules] = useState<ModuleSummary[]>([]);
 
   useEffect(() => {
@@ -38,16 +44,14 @@ export function ColleagueList({ load = fetchModules }: { load?: () => Promise<Mo
     return null;
   }
   return (
-    <nav
-      aria-label={t.colleagues.title}
-      className="flex shrink-0 gap-1 overflow-x-auto border-b px-2 py-1"
-    >
+    <nav aria-label={t.colleagues.title} className="flex min-w-0 gap-1 overflow-x-auto">
       {modules.map((module) => (
         <a
           key={module.id}
           href={colleaguePath(module.id)}
           title={module.description}
-          className="flex h-control shrink-0 items-center gap-2 rounded-full px-3 font-semibold text-muted-foreground text-sm hover:bg-muted hover:text-foreground"
+          aria-current={module.id === current ? "page" : undefined}
+          className="flex h-control shrink-0 items-center gap-2 rounded-full px-3 font-semibold text-muted-foreground text-sm hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
         >
           <Avatar name={module.name} size="sm" />
           {module.name}
