@@ -16,7 +16,16 @@ export default defineConfig({
     baseURL: `http://localhost:${webPort}`,
     locale: "bg-BG",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: "documents.spec.ts" },
+    // Документите говорят в същия чат, затова вървят след останалите.
+    {
+      name: "documents",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: "documents.spec.ts",
+      dependencies: ["chromium"],
+    },
+  ],
   webServer: {
     command: "pnpm dev",
     // Готово е чак когато приложението стига до сървъра и базата, не само когато Vite е тръгнал.
@@ -33,6 +42,9 @@ export default defineConfig({
       KOLEGA_MODEL_KOLEGA: "fake:echo",
       // Колегите също: по име се стига до тях и без моделът да предава.
       KOLEGA_MODEL_COLLEAGUE: "fake:echo",
+      // Текстът от документите се вади без Docling.
+      KOLEGA_EXTRACTOR: "fake",
+      KOLEGA_DOCUMENTS_DIR: ".data/e2e-documents",
     },
   },
 });

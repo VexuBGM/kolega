@@ -199,15 +199,18 @@ describe("документи на колега", () => {
     const id = response.document?.id as string;
 
     const processing = async () =>
-      ((await (await app.request("/api/documents/processing")).json()) as { count: number }).count;
-    expect(await processing()).toBe(1);
+      (await (await app.request("/api/documents/processing")).json()) as {
+        count: number;
+        lastMessageId: number;
+      };
+    expect(await processing()).toEqual({ count: 1, lastMessageId: response.messages[1]?.id });
 
     held.release();
     await documents.idle();
-    expect(await processing()).toBe(0);
     const ready = (await history(app)).at(-1);
     expect(ready?.text).toBe(t.documents.ready("plan.pdf"));
     expect(ready?.colleague?.name).toBe("Треньор");
+    expect(await processing()).toEqual({ count: 0, lastMessageId: ready?.id });
 
     const viewed = (await (await app.request(`/api/documents/${id}`)).json()) as DocumentResponse;
     expect(viewed.document.status).toBe("ready");

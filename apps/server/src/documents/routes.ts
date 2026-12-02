@@ -33,7 +33,7 @@ export function documentRoutes(service: DocumentService) {
     return listed ? c.json(listed) : c.json({ error: "not-found" }, 404);
   });
 
-  app.get("/processing", async (c) => c.json({ count: await service.processing(ownerId) }));
+  app.get("/processing", async (c) => c.json(await service.processing(ownerId)));
 
   app.get("/:id", async (c) => {
     const found = await service.get(ownerId, c.req.param("id"));

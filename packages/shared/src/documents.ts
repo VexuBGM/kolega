@@ -64,7 +64,11 @@ export function citation(documentId: string, page: number): string {
   return `[[doc:${documentId}#${page}]]`;
 }
 
-/** Отговорът на `GET /api/documents/processing`: колко документа още се обработват. */
+/**
+ * Отговорът на `GET /api/documents/processing`: колко документа още се обработват
+ * и номерът на последното съобщение в чата (колегата казва там, че документът е готов).
+ */
 export type DocumentsProcessingResponse = {
   count: number;
+  lastMessageId: number | null;
 };

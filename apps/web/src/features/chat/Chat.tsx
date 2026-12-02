@@ -3,8 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { ChatMessage as ChatBubble } from "@/components/chat/ChatMessage";
 import { Composer } from "@/components/chat/Composer";
 import { Button } from "@/components/ui/button";
+import { MessageText } from "@/features/documents/MessageText";
+import { useDocuments } from "@/features/documents/useDocuments";
 import { t } from "@/i18n/bg";
 import { type ChatApi, chatApi } from "@/lib/chat-api";
+import { colleaguePath, type DocumentsApi, documentsApi } from "@/lib/documents-api";
 
 function Message(props: {
   from: ChatMessage["role"];
@@ -18,11 +21,12 @@ function Message(props: {
     <li className="flex flex-col">
       <ChatBubble
         author={author}
+        authorHref={props.colleague ? colleaguePath(props.colleague.id) : undefined}
         data-role={props.from}
         data-author={author}
         data-streaming={props.streaming ? "true" : undefined}
       >
-        {props.text}
+        <MessageText text={props.text} />
       </ChatBubble>
     </li>
   );
@@ -32,7 +36,13 @@ function Message(props: {
 type Live = { colleague: ChatColleague | null; text: string };
 
 /** Чатът с KOLEGA и колегите: записаният разговор, отговор на части и нов опит при грешка. */
-export function Chat({ api = chatApi }: { api?: ChatApi }) {
+export function Chat({
+  api = chatApi,
+  documents = documentsApi,
+}: {
+  api?: ChatApi;
+  documents?: DocumentsApi;
+}) {
   /** Записаните съобщения. `null` значи, че разговорът още се зарежда. */
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [draft, setDraft] = useState("");
@@ -137,6 +147,15 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
   const unanswered = !busy && sending === null && messages?.at(-1)?.role === "user";
   // KOLEGA пита кой колега да поеме: бутоните са само под последното съобщение.
   const choices = !busy && sending === null ? (messages?.at(-1)?.choices ?? []) : [];
+  // Документът отива при колегата, с когото се говори в момента.
+  const attachment = useDocuments({
+    api: documents,
+    colleague: messages?.findLast((message) => message.role === "assistant")?.colleague ?? null,
+    disabled: busy || messages === null,
+    lastMessageId: messages?.at(-1)?.id,
+    onMessages: (added) => setMessages((list) => [...(list ?? []), ...added]),
+    onReady: () => void api.load().then(setMessages, () => {}),
+  });
 
   return (
     <section
@@ -205,7 +224,9 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
       </div>
 
       <div className="border-t px-4 py-3">
+        {attachment.notice}
         <Composer
+          leading={attachment.attach}
           multiline
           label={t.chat.inputLabel}
           placeholder={t.chat.placeholder}

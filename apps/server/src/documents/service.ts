@@ -8,6 +8,7 @@ import {
   DOCUMENT_LIMITS,
   type DocumentInfo,
   type DocumentResponse,
+  type DocumentsProcessingResponse,
   type DocumentUploadError,
   type DocumentUploadResponse,
 } from "@kolega/shared";
@@ -16,7 +17,7 @@ import { z } from "zod";
 import { runAgent } from "../chat/agent.ts";
 import { addMessage, listMessages } from "../chat/store.ts";
 import type { Db } from "../db/client.ts";
-import { documents } from "../db/schema.ts";
+import { chatMessages, documents } from "../db/schema.ts";
 import { t } from "../i18n/bg.ts";
 import type { ModelLayer } from "../models/layer.ts";
 import { type CatalogueEntry, listCatalogue } from "../modules/store.ts";
@@ -378,8 +379,11 @@ export function createDocumentService(deps: DocumentDeps) {
       return rows.length > 0;
     },
 
-    /** Колко документа още се обработват: приложението чака, за да покаже, че са готови. */
-    async processing(ownerId: string): Promise<number> {
+    /**
+     * Колко документа още се обработват и кое е последното съобщение в чата: така
+     * приложението знае кога да покаже, че документът е готов.
+     */
+    async processing(ownerId: string): Promise<DocumentsProcessingResponse> {
       const rows = await db
         .select({ id: documents.id })
         .from(documents)
@@ -390,7 +394,13 @@ export function createDocumentService(deps: DocumentDeps) {
             isNull(documents.deletedAt),
           ),
         );
-      return rows.length;
+      const [last] = await db
+        .select({ id: chatMessages.id })
+        .from(chatMessages)
+        .where(eq(chatMessages.ownerId, ownerId))
+        .orderBy(desc(chatMessages.id))
+        .limit(1);
+      return { count: rows.length, lastMessageId: last?.id ?? null };
     },
 
     /** Подновява обработките, прекъснати от спиране на сървъра. */

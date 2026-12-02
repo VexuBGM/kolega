@@ -79,6 +79,6 @@ describe("извличане на текст", () => {
     expect(form?.getAll("ocr_lang")).toEqual(["bg", "en"]);
     expect(form?.get("to_formats")).toBe("md");
     expect(form?.get("md_page_break_placeholder")).toBe("<!-- kolega:page -->");
-    expect((form?.get("files") as File).name).toBe("a.pdf");
+    expect((form?.get("files") as File | undefined)?.name).toBe("a.pdf");
   });
 });

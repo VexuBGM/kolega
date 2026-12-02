@@ -48,7 +48,7 @@ describe("docker-compose.yml", () => {
     expect(services.docling?.ports).toBeUndefined();
     expect(services.app?.environment?.KOLEGA_DOCLING_URL).toBe("http://docling:5001");
     // Проверката на образа не тегли Docling.
-    expect(JSON.stringify(services.docling)).toContain("${KOLEGA_DOCLING_REPLICAS:-1}");
+    expect(JSON.stringify(services.docling)).toContain("KOLEGA_DOCLING_REPLICAS:-1");
     expect(read("docker/smoke.spec.ts")).toContain('KOLEGA_DOCLING_REPLICAS: "0"');
   });
 

@@ -1,3 +1,5 @@
+import { bgDocuments } from "./bg-documents";
+
 /**
  * Всички текстове на приложението на български. Друг език по-късно е още един
  * такъв файл със същите ключове.
@@ -92,6 +94,7 @@ export const bg = {
     composerPlaceholder: "Пиши на Треньора…",
     notSaved: "Нещо не се записа. Опитай пак.",
   },
+  documents: bgDocuments,
 } as const;
 
 export const t = bg;

@@ -1,4 +1,5 @@
 import { Chat } from "@/features/chat/Chat";
+import { documentPage } from "@/features/documents/pages";
 import { HealthStatus } from "@/features/health/HealthStatus";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { Showcase } from "@/features/showcase/Showcase";
@@ -18,7 +19,7 @@ export function App() {
         <ThemeToggle />
       </header>
       <OfflineBanner />
-      <Chat />
+      {documentPage(window.location) ?? <Chat />}
       <footer className="flex justify-center border-t p-4">
         <HealthStatus />
       </footer>
