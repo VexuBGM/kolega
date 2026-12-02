@@ -11,6 +11,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
+COPY packages/panel/package.json packages/panel/
 
 # Събира приложението за браузъра (apps/web/dist).
 FROM base AS build
@@ -25,6 +26,8 @@ FROM base AS runtime
 ENV NODE_ENV=production
 RUN pnpm install --frozen-lockfile --prod --filter @kolega/server...
 COPY packages/shared packages/shared
+# Общият вход на панелите: сървърът събира с него панела на всеки колега.
+COPY packages/panel packages/panel
 COPY apps/server/src apps/server/src
 COPY apps/server/drizzle apps/server/drizzle
 COPY --from=build /app/apps/web/dist apps/web/dist
