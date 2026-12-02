@@ -72,7 +72,10 @@ async function workoutsNamed(request: APIRequestContext, moduleId: string, kind:
 /** Отваря екрана на Треньора от началния екран и връща рамката на панела му. */
 async function openTrainer(page: Page): Promise<Frame> {
   await page.goto("/");
-  await page.getByRole("link", { name: /Треньор/ }).click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /Треньор/ })
+    .click();
   return panelFrame(page);
 }
 
@@ -102,7 +105,7 @@ async function openGenerated(page: Page, request: APIRequestContext): Promise<Fr
   });
   expect(created.status()).toBe(201);
   await page.goto("/");
-  await page.getByRole("link", { name }).click();
+  await page.getByRole("main").getByRole("link", { name }).click();
   return panelFrame(page, "Последни разходи");
 }
 
@@ -173,7 +176,10 @@ test("service worker-ът не застава между панела и сър�
   const panelResponse = page.waitForResponse((response) =>
     /\/api\/modules\/[^/]+\/panel$/.test(new URL(response.url()).pathname),
   );
-  await page.getByRole("link", { name: /Треньор/ }).click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /Треньор/ })
+    .click();
   const response = await panelResponse;
 
   // Рамката идва направо от сървъра: с неговия CSP, а не от service worker-а.
@@ -647,7 +653,11 @@ test.describe("панелът се вижда добре на телефон и 
 
     const panel = await page.getByTestId("panel-frame").boundingBox();
     expect(panel?.width).toBe(390);
-    expect((panel?.y ?? 0) + (panel?.height ?? 0)).toBe(844);
+    // Под панела е само лентата на чата (#72).
+    const bar = await page.getByRole("button", { name: "Отвори чата" }).boundingBox();
+    const gap = (bar?.y ?? 0) - ((panel?.y ?? 0) + (panel?.height ?? 0));
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(12);
     await expectNoSidewaysScroll(page, frame);
 
     // Числата са по две на ред.
@@ -678,7 +688,9 @@ test.describe("панелът се вижда добре на телефон и 
     const frame = await seededPanel(page, request);
 
     const panel = await page.getByTestId("panel-frame").boundingBox();
-    expect(panel?.width).toBe(1280);
+    // Чатът е вдясно от панела (#72).
+    const dock = await page.getByTestId("chat-dock").boundingBox();
+    expect((panel?.width ?? 0) + (dock?.width ?? 0)).toBe(1280);
     await expectNoSidewaysScroll(page, frame);
 
     const cards = await Promise.all(

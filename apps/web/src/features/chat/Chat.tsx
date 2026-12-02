@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { PanelPreview } from "@/features/panel/PanelPreview";
 import { t } from "@/i18n/bg";
 import { type ChatApi, chatApi } from "@/lib/chat-api";
+import { ChatProposals } from "./ChatProposals";
 
 function Message(props: {
   from: ChatMessage["role"];
@@ -18,6 +19,7 @@ function Message(props: {
   asks?: ChatAsk[] | undefined;
   /** Прегледът на панела от строенето под съобщението (#63). */
   preview?: { buildId: number; key: string } | undefined;
+  proposals?: ChatMessage["proposals"];
 }) {
   const author = props.from === "user" ? undefined : (props.colleague?.name ?? t.chat.kolegaName);
   return (
@@ -34,6 +36,7 @@ function Message(props: {
       {props.preview && (
         <PanelPreview buildId={props.preview.buildId} panelKey={props.preview.key} />
       )}
+      <ChatProposals proposals={props.proposals ?? []} />
     </li>
   );
 }
@@ -175,6 +178,7 @@ export function Chat({ api = chatApi, title = t.chat.title }: { api?: ChatApi; t
                   ? { buildId: message.buildId, key: message.panelPreview }
                   : undefined
               }
+              proposals={message.proposals}
             />
           ))}
           {sending !== null && <Message from="user" text={sending} />}

@@ -68,8 +68,15 @@
     {
       "idx": 9,
       "version": "7",
-      "when": 1796200666110,
-      "tag": "0009_panel_codegen",
+      "when": 1796199976854,
+      "tag": "0009_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796203970774,
+      "tag": "0010_panel_codegen",
       "breakpoints": true
     }
   ]
