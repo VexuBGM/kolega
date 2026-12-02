@@ -12,6 +12,7 @@ import {
   memoryFacts,
   modules,
   moduleVersions,
+  proposals,
   recordChanges,
   records,
 } from "../db/schema.ts";
@@ -236,12 +237,24 @@ describe("кошче за колеги", () => {
     await database.db
       .insert(chatMessages)
       .values({ ownerId: LOCAL_OWNER, role: "user", text: "Ей" });
+    // Предложения от и към Треньора (#66) се трият с него.
+    const proposal = (from: string, to: string) => ({
+      ownerId: LOCAL_OWNER,
+      fromModuleId: from,
+      toModuleId: to,
+      type: "разход",
+      fields: { сума: 5 },
+    });
+    await database.db
+      .insert(proposals)
+      .values([proposal(coachId, finances.moduleId), proposal(finances.moduleId, coachId)]);
     await post(app, "/api/trash", { moduleId: coachId });
 
     // На 30-ия ден още е в кошчето.
     now = daysAfter(TRASH_DAYS);
     expect(await trash(app)).toHaveLength(1);
     expect(await database.db.select().from(records)).toHaveLength(2);
+    expect(await database.db.select().from(proposals)).toHaveLength(2);
 
     now = daysAfter(TRASH_DAYS + 1);
     expect(await trash(app)).toEqual([]);
@@ -258,6 +271,7 @@ describe("кошче за колеги", () => {
     expect(await owners(moduleVersions)).toEqual([finances.moduleId, finances.moduleId]);
     expect(await owners(records)).toEqual([finances.moduleId]);
     expect(await owners(recordChanges)).toEqual([finances.moduleId, finances.moduleId]);
+    expect(await database.db.select().from(proposals)).toEqual([]);
 
     // Финанси е непокътнат: записът с историята, паметта, версията и двата чата.
     const money = { ownerId: LOCAL_OWNER, moduleId: finances.moduleId };

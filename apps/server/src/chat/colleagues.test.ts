@@ -13,6 +13,7 @@ import { createModelLayer } from "../models/layer.ts";
 import { ensureSampleModule, loadModuleSpec } from "../modules/store.ts";
 import { ASK_TOOL, DESCRIBE_TOOL } from "./ask.ts";
 import { HANDOFF_TOOL, RETURN_TOOL } from "./colleagues.ts";
+import { PROPOSE_TOOL } from "./proposals.ts";
 
 /** Втори колега за тестовете: до Треньора, с друг тип запис и други инструкции. */
 const FINANCES = `---
@@ -488,6 +489,8 @@ describe("колега в чата", () => {
         "list_goals",
         ASK_TOOL,
         DESCRIBE_TOOL,
+        // Предложение до друг колега (#66): само така се стига до чужди данни.
+        PROPOSE_TOOL,
         RETURN_TOOL,
         REMEMBER_TOOL,
       ]);

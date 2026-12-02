@@ -6,6 +6,7 @@ import { z } from "zod";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import { listCatalogue } from "../modules/store.ts";
 import { ToolCallError } from "./agent.ts";
+import { proposalRoutes } from "./proposal-routes.ts";
 import { addMessage, listMessages, openChat } from "./store.ts";
 import { runTurn, type TurnDeps } from "./turn.ts";
 
@@ -47,6 +48,8 @@ export function chatRoutes(deps: TurnDeps) {
       }
     });
   }
+
+  app.route("/proposals", proposalRoutes(deps, ownerId));
 
   /** Колегата с отделен чат. Няма го (или е в кошчето): `undefined`. */
   async function colleagueChat(moduleId: string): Promise<string | undefined> {
