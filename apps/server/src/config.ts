@@ -7,6 +7,10 @@ export type Config = {
   databaseUrl: string;
   anthropicApiKey: string | undefined;
   models: ModelsConfig;
+  /** Папка със събраното приложение (apps/web/dist). Когато я има, сървърът поднася и него. */
+  webDir: string | undefined;
+  /** Папка за документите. Заедно с базата това е всичко за архивиране. */
+  documentsDir: string | undefined;
 };
 
 /** Без `DATABASE_URL` приложението ползва вградена база в папка `.data`, за да тръгва без Docker. */
@@ -30,5 +34,7 @@ export function loadConfig(env: Env): Config {
     databaseUrl: env.DATABASE_URL || DEFAULT_DATABASE_URL,
     anthropicApiKey: env.KOLEGA_ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY || undefined,
     models: modelsConfigFromEnv(env),
+    webDir: env.KOLEGA_WEB_DIR || undefined,
+    documentsDir: env.KOLEGA_DOCUMENTS_DIR || undefined,
   };
 }

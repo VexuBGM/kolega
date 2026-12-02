@@ -24,6 +24,10 @@ export const bg = {
     databaseOk: "Базата отговаря",
     databaseDown: "Базата не отговаря",
   },
+  /** Същото съобщение е и в public/offline.html, която се показва при отваряне без мрежа. */
+  offline: {
+    banner: "Няма връзка. KOLEGA работи само онлайн.",
+  },
   theme: {
     label: "Тема",
     system: "Системна",
