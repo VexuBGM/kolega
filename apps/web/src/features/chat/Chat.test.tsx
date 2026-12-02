@@ -416,4 +416,37 @@ describe("Chat", () => {
       expect(screen.queryByRole("group", { name: t.chat.choose })).toBeNull();
     });
   });
+
+  describe("преглед на панела при строенето (#63)", () => {
+    it("под съобщението на строителя е работещият преглед в изолирана среда, с „Изглежда добре“ и „Поправи“", async () => {
+      const { api, stream } = fakeApi([
+        intro,
+        message("user", "Изглежда добре"),
+        {
+          ...message("assistant", "Ето панела с примерни данни."),
+          colleague: { id: "builder", name: "Строител" },
+          buildId: 7,
+          panelPreview: "abc123",
+          choices: ["Изглежда добре", "Поправи"],
+        },
+      ]);
+      render(<Chat api={api} />);
+
+      const frame = (await screen.findByTestId("panel-preview")) as HTMLIFrameElement;
+      expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+      expect(frame.getAttribute("src")).toBe("/api/builds/7/panel?k=abc123");
+      expect(frame.title).toBe(t.panel.preview);
+
+      fireEvent.click(screen.getByRole("button", { name: "Поправи" }));
+      expect((await stream(0)).text).toBe("Поправи");
+    });
+
+    it("съобщение без преглед няма рамка с панел", async () => {
+      const { api } = fakeApi([intro, { ...message("assistant", "Строя панела…"), buildId: 7 }]);
+      render(<Chat api={api} />);
+
+      await screen.findByText("Строя панела…");
+      expect(screen.queryByTestId("panel-preview")).toBeNull();
+    });
+  });
 });

@@ -67,3 +67,23 @@ export function watchRecords(moduleId: string, onChange: () => void): () => void
   source.addEventListener(RECORDS_CHANGED_EVENT, onChange);
   return () => source.close();
 }
+
+const buildUrl = (buildId: number) => `/api/builds/${buildId}`;
+
+/** Адресът на прегледа на панела при строенето (#63). `key` се сменя при нов код. */
+export const previewUrl = (buildId: number, key: string) =>
+  `${buildUrl(buildId)}/panel?k=${encodeURIComponent(key)}`;
+
+/** Действие от прегледа на панела: върху примерните данни на строенето, не върху истински записи. */
+export async function callPreviewTool(
+  buildId: number,
+  name: PanelToolName,
+  args: Record<string, unknown>,
+): Promise<PanelToolResponse> {
+  const response = await fetch(`${buildUrl(buildId)}/panel/tools`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, arguments: args }),
+  });
+  return (await response.json()) as PanelToolResponse;
+}

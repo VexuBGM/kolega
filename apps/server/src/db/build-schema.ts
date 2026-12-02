@@ -26,5 +26,12 @@ export const builds = pgTable("builds", {
   spec: jsonb("spec").$type<SpecDraft>().notNull().default({}),
   /** Кои части от спецификацията е решил строителят сам. */
   proposed: jsonb("proposed").$type<string[]>().notNull().default([]),
+  /**
+   * Черновата на кода на панела (#63). Празно значи, че панелът още не е строен или
+   * спецификацията е сменена след това. Остава и когато кодът не се е събрал.
+   */
+  panelSource: text("panel_source"),
+  /** Събраният панел за прегледа. Празно, ако последният код не се е събрал. */
+  panelHtml: text("panel_html"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

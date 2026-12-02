@@ -63,11 +63,13 @@ describe("строителят", () => {
     kolega?: FakeReply[];
     colleague?: FakeReply[];
     builder?: FakeReply[];
+    codegen?: FakeReply[];
   }) {
     const calls = {
       kolega: [] as FakeCall[],
       colleague: [] as FakeCall[],
       builder: [] as FakeCall[],
+      codegen: [] as FakeCall[],
     };
     const provider = (role: keyof typeof calls) =>
       createFakeProvider({ [role]: answers[role] ?? [] }, { calls: calls[role] });
@@ -77,14 +79,21 @@ describe("строителят", () => {
         kolega: { provider: "kolega", model: "kolega" },
         colleague: { provider: "colleague", model: "colleague" },
         builder: { provider: "builder", model: "builder" },
+        codegen: { provider: "codegen", model: "codegen" },
       },
       providers: {
         kolega: provider("kolega"),
         colleague: provider("colleague"),
         builder: provider("builder"),
+        codegen: provider("codegen"),
       },
     });
-    const app = createApp({ db: database.db, models, now: () => TODAY });
+    const app = createApp({
+      db: database.db,
+      models,
+      now: () => TODAY,
+      buildPanel: async () => ({ ok: true, html: "<!doctype html>" }),
+    });
     return { app, calls };
   }
 
@@ -149,6 +158,7 @@ describe("строителят", () => {
         }),
         "Записах 12 лв за обяд.",
       ],
+      codegen: ["```tsx\nexport default function Panel() {\n  return <p>Финанси</p>;\n}\n```"],
     });
 
     await addFact(database.db, { ownerId: LOCAL_OWNER, moduleId: null }, FACT);
@@ -170,6 +180,10 @@ describe("строителят", () => {
     expect(summary.choices).toEqual(["Изглежда добре", "Поправи"]);
     expect(await listCatalogue(database.db, LOCAL_OWNER)).toEqual([]);
 
+    // След резюмето е прегледът на панела (#63), а колегата се включва след него.
+    const preview = await send(app, "Изглежда добре");
+    expect(preview.text).toBe(t.builder.panelReady);
+    expect(await listCatalogue(database.db, LOCAL_OWNER)).toEqual([]);
     const done = await send(app, "Изглежда добре");
     expect(author(done)).toBe("KOLEGA");
     expect(done.text).toBe(t.builder.done("Финанси", "Пази сметка на разходите ти."));

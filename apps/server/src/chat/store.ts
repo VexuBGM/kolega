@@ -22,6 +22,7 @@ function toMessage(row: Row, colleagueName: string | null): ChatMessage {
     ...(row.choices ? { choices: row.choices } : {}),
     ...(row.asks ? { asks: row.asks } : {}),
     ...(row.buildId !== null ? { buildId: row.buildId } : {}),
+    ...(row.panelPreview !== null ? { panelPreview: row.panelPreview } : {}),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -63,6 +64,8 @@ export type ReplyDetails = {
   asks?: ChatAsk[];
   /** Съобщението е от разговора за строене на колега. */
   buildId?: number;
+  /** Под съобщението има преглед на панела от строенето: ключът на сборката му. */
+  panelPreview?: string;
 };
 
 export async function addMessage(
@@ -83,6 +86,7 @@ export async function addMessage(
       chatModuleId: details.chat ?? null,
       asks: details.asks?.length ? details.asks : null,
       buildId: details.buildId ?? null,
+      panelPreview: details.panelPreview ?? null,
     })
     .returning();
   return toMessage(rows[0] as Row, details.colleague?.name ?? null);

@@ -1,5 +1,6 @@
 import type { HealthResponse } from "@kolega/shared";
 import { Hono } from "hono";
+import { buildRoutes } from "./builder/preview.ts";
 import { chatRoutes } from "./chat/routes.ts";
 import { type Db, pingDatabase } from "./db/client.ts";
 import { documentRoutes } from "./documents/routes.ts";
@@ -41,7 +42,12 @@ export function createApp(deps: {
   });
 
   const now = deps.now ?? (() => new Date());
-  app.route("/api/chat", chatRoutes({ db: deps.db, models, now, documents: deps.documents }));
+  const panelBuilder = deps.buildPanel ?? buildPanel;
+  app.route(
+    "/api/chat",
+    chatRoutes({ db: deps.db, models, now, documents: deps.documents, buildPanel: panelBuilder }),
+  );
+  app.route("/api/builds", buildRoutes({ db: deps.db, now }));
   app.route("/api/memory", memoryRoutes({ db: deps.db }));
   app.route(
     "/api/modules",

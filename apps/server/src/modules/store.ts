@@ -13,11 +13,11 @@ export type LoadedModule = {
 
 /**
  * Зарежда модул от готов файл със спецификация: проверява я и я записва като версия 1
- * на нов модул. Невалидна спецификация хвърля `SpecError` и нищо не се записва.
+ * на нов модул, по желание заедно с кода на панела. Невалидна спецификация хвърля `SpecError` и нищо не се записва.
  */
 export async function loadModuleSpec(
   db: Db,
-  input: { ownerId: string; markdown: string },
+  input: { ownerId: string; markdown: string; panelSource?: string | undefined },
 ): Promise<LoadedModule> {
   const spec = parseModuleSpec(input.markdown);
   const moduleId = randomUUID();
@@ -36,6 +36,7 @@ export async function loadModuleSpec(
       moduleId,
       version,
       specMarkdown: input.markdown,
+      panelSource: input.panelSource ?? null,
     });
   });
 
