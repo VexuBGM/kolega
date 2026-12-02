@@ -1,4 +1,6 @@
 import { Chat } from "@/features/chat/Chat";
+import { ColleagueList, colleagueIdFromPath } from "@/features/colleagues/ColleagueList";
+import { ColleagueScreen } from "@/features/colleagues/ColleagueScreen";
 import { HealthStatus } from "@/features/health/HealthStatus";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { Settings } from "@/features/settings/Settings";
@@ -16,6 +18,10 @@ export function App() {
   if (window.location.pathname === SHOWCASE_PATH) {
     return <Showcase />;
   }
+  const colleagueId = colleagueIdFromPath(window.location.pathname);
+  if (colleagueId) {
+    return <ColleagueScreen moduleId={colleagueId} />;
+  }
   const inSettings = window.location.pathname === SETTINGS_PATH;
   return (
     <main className="flex h-dvh flex-col">
@@ -32,7 +38,14 @@ export function App() {
         </div>
       </header>
       <OfflineBanner />
-      {inSettings ? <Settings /> : <Chat />}
+      {inSettings ? (
+        <Settings />
+      ) : (
+        <>
+          <ColleagueList />
+          <Chat />
+        </>
+      )}
       <footer className="flex justify-center border-t p-4">
         <HealthStatus />
       </footer>

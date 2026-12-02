@@ -1,3 +1,5 @@
+export * from "./panel.ts";
+
 /** Отговорът на `GET /api/health`. */
 export type HealthResponse = {
   server: "ok";

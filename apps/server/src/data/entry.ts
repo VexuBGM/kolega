@@ -4,6 +4,7 @@ import type { Db } from "../db/client.ts";
 import { type RecordSnapshot, recordChanges, records } from "../db/schema.ts";
 import { GOAL_TYPE, type ModuleSpec, type RecordType } from "../modules/spec.ts";
 import { currentSpec } from "../modules/store.ts";
+import { emitRecordChange } from "./events.ts";
 import { checkFields, checkValue, type FieldIssue, isDate } from "./validate.ts";
 
 /**
@@ -327,13 +328,17 @@ function createDataEntry(
     };
   }
 
+  /** Съобщава промяната чак след като писането е минало. */
+  const changed = (recordId: string, action: ChangeAction) =>
+    emitRecordChange({ ...scope, recordId, action });
+
   return {
     moduleId: scope.moduleId,
 
     async add(input, author) {
       checkAuthor(author);
       const snapshot = { fields: input.fields, goalId: input.goalId ?? null };
-      return db.transaction(async (tx) => {
+      const added = await db.transaction(async (tx) => {
         await check(tx, input.type, snapshot);
         const [row] = await tx
           .insert(records)
@@ -345,6 +350,8 @@ function createDataEntry(
         await log(tx, row.id, "create", author, null, snapshotOf(row));
         return toRecord(row);
       });
+      changed(added.id, "create");
+      return added;
     },
 
     async get(id) {
@@ -370,7 +377,7 @@ function createDataEntry(
 
     async update(id, patch, author) {
       checkAuthor(author);
-      return db.transaction(async (tx) => {
+      const saved = await db.transaction(async (tx) => {
         const row = await find(tx, id, { lock: true });
         if (!row) {
           throw notFound();
@@ -397,6 +404,8 @@ function createDataEntry(
         await log(tx, row.id, "update", author, snapshotOf(row), snapshotOf(updated));
         return toRecord(updated);
       });
+      changed(saved.id, "update");
+      return saved;
     },
 
     async remove(id, author) {
@@ -409,6 +418,7 @@ function createDataEntry(
         await tx.update(records).set({ deletedAt: new Date() }).where(eq(records.id, row.id));
         await log(tx, row.id, "delete", author, snapshotOf(row), null);
       });
+      changed(id, "delete");
     },
 
     async history(id) {
@@ -438,7 +448,7 @@ function createDataEntry(
 
     async revert(changeId, author) {
       checkAuthor(author);
-      return db.transaction(async (tx) => {
+      const result = await db.transaction(async (tx) => {
         const [change] = await tx
           .select()
           .from(recordChanges)
@@ -472,8 +482,10 @@ function createDataEntry(
           throw notFound();
         }
         await log(tx, row.id, "revert", author, now, target);
-        return target ? toRecord(reverted) : null;
+        return { recordId: row.id, record: target ? toRecord(reverted) : null };
       });
+      changed(result.recordId, "revert");
+      return result.record;
     },
 
     async goalProgress(goalId) {

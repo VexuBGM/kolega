@@ -33,8 +33,15 @@
     {
       "idx": 4,
       "version": "7",
-      "when": 1796194515650,
-      "tag": "0004_memory",
+      "when": 1796194445716,
+      "tag": "0004_panel",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796195817415,
+      "tag": "0005_memory",
       "breakpoints": true
     }
   ]

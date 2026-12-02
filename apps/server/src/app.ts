@@ -5,11 +5,14 @@ import { type Db, pingDatabase } from "./db/client.ts";
 import { memoryRoutes } from "./memory/routes.ts";
 import { DEFAULT_MODELS } from "./models/config.ts";
 import { createModelLayer, defaultProviders, type ModelLayer } from "./models/layer.ts";
+import { buildPanel, type PanelBuilder } from "./panel/build.ts";
+import { moduleRoutes } from "./panel/routes.ts";
 import { serveWeb } from "./web.ts";
 
 export function createApp(deps: {
   db: Db;
   models?: ModelLayer;
+  buildPanel?: PanelBuilder;
   now?: () => Date;
   webDir?: string;
 }) {
@@ -33,7 +36,12 @@ export function createApp(deps: {
 
   app.route("/api/chat", chatRoutes({ db: deps.db, models, now: deps.now ?? (() => new Date()) }));
   app.route("/api/memory", memoryRoutes({ db: deps.db }));
+  app.route(
+    "/api/modules",
+    moduleRoutes({ db: deps.db, buildPanel: deps.buildPanel ?? buildPanel }),
+  );
 
+  // Последно: поднасянето на приложението хваща всички адреси извън `/api`.
   if (deps.webDir) {
     serveWeb(app, deps.webDir);
   }
