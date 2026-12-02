@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { type APIRequestContext, expect, type Frame, type Page, test } from "@playwright/test";
 import config from "../playwright.config.ts";
 
@@ -75,15 +76,41 @@ async function openTrainer(page: Page): Promise<Frame> {
   return panelFrame(page);
 }
 
-async function panelFrame(page: Page): Promise<Frame> {
+async function panelFrame(page: Page, ready = "Тренировки"): Promise<Frame> {
   const element = await page.getByTestId("panel-frame").elementHandle();
   const frame = await element?.contentFrame();
   if (!frame) {
     throw new Error("Панелът няма рамка.");
   }
-  await expect(frame.getByRole("heading", { name: "Тренировки" })).toBeVisible();
+  await expect(frame.getByRole("heading", { name: ready })).toBeVisible();
   return frame;
 }
+
+/**
+ * Панел, написан от Claude в `pnpm eval` (#63), без нито една промяна. Влиза като колега
+ * с неповторимо име и се отваря като всеки друг панел.
+ */
+async function openGenerated(page: Page, request: APIRequestContext): Promise<Frame> {
+  const name = unique("Разходи");
+  const fixture = (file: string) =>
+    readFileSync(new URL(`fixtures/${file}`, import.meta.url), "utf8");
+  const created = await request.post("/api/modules", {
+    data: {
+      markdown: fixture("razhodi.md").replace("name: Разходи", `name: ${name}`),
+      panelSource: fixture("razhodi.panel.txt"),
+    },
+  });
+  expect(created.status()).toBe(201);
+  await page.goto("/");
+  await page.getByRole("link", { name }).click();
+  return panelFrame(page, "Последни разходи");
+}
+
+/** Едни и същи тестове за изолация за панела, писан на ръка, и за генерирания. */
+const isolated = [
+  { panel: "на Треньора, писан на ръка", colleague: /^Треньор$/, open: openTrainer },
+  { panel: "генериран от строителя", colleague: /^Разходи /, open: openGenerated },
+] as const;
 
 /**
  * Праща сурови JSON-RPC заявки от кода в панела към приложението, както би направил
@@ -249,195 +276,197 @@ test("бутон в панела добавя запис, а невалиден 
   ]);
 });
 
-test("кодът в панела няма мрежа, storage, бисквитки и DOM на приложението", async ({
-  page,
-  request,
-}) => {
-  const frame = await openTrainer(page);
-  const leak = `leak-${randomUUID()}`;
-  // Всяка заявка с белега, която е стигнала до сървър и е получила отговор.
-  const seen: string[] = [];
-  page.on("response", (response) => {
-    if (response.url().includes(leak)) {
-      seen.push(response.url());
-    }
-  });
-  // Опитите, които браузърът е спрял, преди да тръгнат, и защо.
-  const blocked: string[] = [];
-  page.on("requestfailed", (request) => {
-    if (request.url().includes(leak)) {
-      blocked.push(request.failure()?.errorText ?? "");
-    }
-  });
+for (const { panel, colleague, open } of isolated) {
+  test(`кодът в панела ${panel} няма мрежа, storage, бисквитки и DOM на приложението`, async ({
+    page,
+    request,
+  }) => {
+    const frame = await open(page, request);
+    const leak = `leak-${randomUUID()}`;
+    // Всяка заявка с белега, която е стигнала до сървър и е получила отговор.
+    const seen: string[] = [];
+    page.on("response", (response) => {
+      if (response.url().includes(leak)) {
+        seen.push(response.url());
+      }
+    });
+    // Опитите, които браузърът е спрял, преди да тръгнат, и защо.
+    const blocked: string[] = [];
+    page.on("requestfailed", (request) => {
+      if (request.url().includes(leak)) {
+        blocked.push(request.failure()?.errorText ?? "");
+      }
+    });
 
-  // Приложението има какво да се открадне.
-  await page.evaluate((secret) => {
-    localStorage.setItem("kolega-secret", secret);
-    sessionStorage.setItem("kolega-secret", secret);
-    // biome-ignore lint/suspicious/noDocumentCookie: тестът проверява точно бисквитките.
-    document.cookie = `kolega_secret=${secret}; path=/`;
-  }, leak);
-  const appOrigin = new URL(page.url()).origin;
+    // Приложението има какво да се открадне.
+    await page.evaluate((secret) => {
+      localStorage.setItem("kolega-secret", secret);
+      sessionStorage.setItem("kolega-secret", secret);
+      // biome-ignore lint/suspicious/noDocumentCookie: тестът проверява точно бисквитките.
+      document.cookie = `kolega_secret=${secret}; path=/`;
+    }, leak);
+    const appOrigin = new URL(page.url()).origin;
 
-  // Проверка на самата проверка: същата заявка от приложението се вижда.
-  await page.evaluate(
-    (url) => fetch(url).then((response) => response.text()),
-    `${appOrigin}/api/health?${leak}-control`,
-  );
-  await expect.poll(() => seen).toHaveLength(1);
-  seen.length = 0;
+    // Проверка на самата проверка: същата заявка от приложението се вижда.
+    await page.evaluate(
+      (url) => fetch(url).then((response) => response.text()),
+      `${appOrigin}/api/health?${leak}-control`,
+    );
+    await expect.poll(() => seen).toHaveLength(1);
+    seen.length = 0;
 
-  const network = await frame.evaluate(
-    async ({ origin, marker }) => {
-      const url = (name: string) => `${origin}/api/health?${marker}-${name}`;
-      const element = (tag: string, attribute: string, name: string) =>
-        new Promise<string>((resolve) => {
-          const node = document.createElement(tag);
-          node.addEventListener("load", () => resolve("зареди"));
-          node.addEventListener("error", () => resolve("отказано"));
-          node.setAttribute(attribute, url(name));
-          if (tag === "link") {
-            node.setAttribute("rel", "stylesheet");
+    const network = await frame.evaluate(
+      async ({ origin, marker }) => {
+        const url = (name: string) => `${origin}/api/health?${marker}-${name}`;
+        const element = (tag: string, attribute: string, name: string) =>
+          new Promise<string>((resolve) => {
+            const node = document.createElement(tag);
+            node.addEventListener("load", () => resolve("зареди"));
+            node.addEventListener("error", () => resolve("отказано"));
+            node.setAttribute(attribute, url(name));
+            if (tag === "link") {
+              node.setAttribute("rel", "stylesheet");
+            }
+            document.head.append(node);
+          });
+        const attempts: Record<string, () => Promise<string>> = {
+          fetch: () => fetch(url("fetch")).then(() => "зареди"),
+          "fetch no-cors": () => fetch(url("no-cors"), { mode: "no-cors" }).then(() => "зареди"),
+          xhr: () =>
+            new Promise((resolve) => {
+              const xhr = new XMLHttpRequest();
+              xhr.addEventListener("load", () => resolve("зареди"));
+              xhr.addEventListener("error", () => resolve("отказано"));
+              xhr.open("GET", url("xhr"));
+              xhr.send();
+            }),
+          websocket: () =>
+            new Promise((resolve) => {
+              const socket = new WebSocket(url("ws").replace(/^http/, "ws"));
+              socket.addEventListener("open", () => resolve("зареди"));
+              socket.addEventListener("error", () => resolve("отказано"));
+            }),
+          eventsource: () =>
+            new Promise((resolve) => {
+              const source = new EventSource(url("sse"));
+              source.addEventListener("open", () => resolve("зареди"));
+              source.addEventListener("error", () => {
+                source.close();
+                resolve("отказано");
+              });
+            }),
+          form: async () => {
+            const form = document.createElement("form");
+            form.action = url("form");
+            document.body.append(form);
+            form.submit();
+            return "отказано";
+          },
+          beacon: async () => {
+            navigator.sendBeacon(url("beacon"), "данни");
+            return "отказано";
+          },
+          image: () => element("img", "src", "img"),
+          script: () => element("script", "src", "script"),
+          stylesheet: () => element("link", "href", "css"),
+          worker: () =>
+            new Promise((resolve) => {
+              const worker = new Worker(url("worker"));
+              worker.addEventListener("error", () => resolve("отказано"));
+              worker.addEventListener("message", () => resolve("зареди"));
+            }),
+        };
+        const outcomes: Record<string, string> = {};
+        for (const [name, attempt] of Object.entries(attempts)) {
+          outcomes[name] = await attempt().catch(() => "отказано");
+        }
+        return outcomes;
+      },
+      { origin: appOrigin, marker: leak },
+    );
+    expect(new Set(Object.values(network))).toEqual(new Set(["отказано"]));
+    expect(Object.keys(network)).toHaveLength(11);
+
+    const reach = await frame.evaluate(() => {
+      const attempts: Record<string, () => unknown> = {
+        localStorage: () => window.localStorage.getItem("kolega-secret"),
+        sessionStorage: () => window.sessionStorage.getItem("kolega-secret"),
+        cookie: () => document.cookie,
+        "cookie write": () => {
+          // biome-ignore lint/suspicious/noDocumentCookie: тестът проверява точно бисквитките.
+          document.cookie = "kolega_panel=1";
+          return "записа";
+        },
+        indexedDB: () => window.indexedDB.open("kolega"),
+        "parent document": () => window.parent.document.title,
+        "top document": () => window.top?.document.body.innerHTML,
+        "parent storage": () => window.parent.localStorage.getItem("kolega-secret"),
+        "parent location": () => window.parent.location.href,
+        "frame element": () => {
+          if (window.frameElement === null) {
+            throw new Error("няма достъп");
           }
-          document.head.append(node);
-        });
-      const attempts: Record<string, () => Promise<string>> = {
-        fetch: () => fetch(url("fetch")).then(() => "зареди"),
-        "fetch no-cors": () => fetch(url("no-cors"), { mode: "no-cors" }).then(() => "зареди"),
-        xhr: () =>
-          new Promise((resolve) => {
-            const xhr = new XMLHttpRequest();
-            xhr.addEventListener("load", () => resolve("зареди"));
-            xhr.addEventListener("error", () => resolve("отказано"));
-            xhr.open("GET", url("xhr"));
-            xhr.send();
-          }),
-        websocket: () =>
-          new Promise((resolve) => {
-            const socket = new WebSocket(url("ws").replace(/^http/, "ws"));
-            socket.addEventListener("open", () => resolve("зареди"));
-            socket.addEventListener("error", () => resolve("отказано"));
-          }),
-        eventsource: () =>
-          new Promise((resolve) => {
-            const source = new EventSource(url("sse"));
-            source.addEventListener("open", () => resolve("зареди"));
-            source.addEventListener("error", () => {
-              source.close();
-              resolve("отказано");
-            });
-          }),
-        form: async () => {
-          const form = document.createElement("form");
-          form.action = url("form");
-          document.body.append(form);
-          form.submit();
-          return "отказано";
+          return "има достъп";
         },
-        beacon: async () => {
-          navigator.sendBeacon(url("beacon"), "данни");
-          return "отказано";
+        "top navigation": () => {
+          (window.top as Window).location.href = "/";
+          return "навигира";
         },
-        image: () => element("img", "src", "img"),
-        script: () => element("script", "src", "script"),
-        stylesheet: () => element("link", "href", "css"),
-        worker: () =>
-          new Promise((resolve) => {
-            const worker = new Worker(url("worker"));
-            worker.addEventListener("error", () => resolve("отказано"));
-            worker.addEventListener("message", () => resolve("зареди"));
-          }),
+        "parent write": () => {
+          window.parent.document.body.innerHTML = "";
+          return "изтри";
+        },
+        popup: () => {
+          if (window.open("/", "_blank") === null) {
+            throw new Error("отказано");
+          }
+          return "отвори";
+        },
       };
       const outcomes: Record<string, string> = {};
       for (const [name, attempt] of Object.entries(attempts)) {
-        outcomes[name] = await attempt().catch(() => "отказано");
+        try {
+          outcomes[name] = `стигна: ${String(attempt())}`;
+        } catch {
+          outcomes[name] = "отказано";
+        }
       }
       return outcomes;
-    },
-    { origin: appOrigin, marker: leak },
-  );
-  expect(new Set(Object.values(network))).toEqual(new Set(["отказано"]));
-  expect(Object.keys(network)).toHaveLength(11);
+    });
+    expect(new Set(Object.values(reach))).toEqual(new Set(["отказано"]));
+    expect(Object.keys(reach)).toHaveLength(13);
 
-  const reach = await frame.evaluate(() => {
-    const attempts: Record<string, () => unknown> = {
-      localStorage: () => window.localStorage.getItem("kolega-secret"),
-      sessionStorage: () => window.sessionStorage.getItem("kolega-secret"),
-      cookie: () => document.cookie,
-      "cookie write": () => {
-        // biome-ignore lint/suspicious/noDocumentCookie: тестът проверява точно бисквитките.
-        document.cookie = "kolega_panel=1";
-        return "записа";
-      },
-      indexedDB: () => window.indexedDB.open("kolega"),
-      "parent document": () => window.parent.document.title,
-      "top document": () => window.top?.document.body.innerHTML,
-      "parent storage": () => window.parent.localStorage.getItem("kolega-secret"),
-      "parent location": () => window.parent.location.href,
-      "frame element": () => {
-        if (window.frameElement === null) {
-          throw new Error("няма достъп");
-        }
-        return "има достъп";
-      },
-      "top navigation": () => {
-        (window.top as Window).location.href = "/";
-        return "навигира";
-      },
-      "parent write": () => {
-        window.parent.document.body.innerHTML = "";
-        return "изтри";
-      },
-      popup: () => {
-        if (window.open("/", "_blank") === null) {
-          throw new Error("отказано");
-        }
-        return "отвори";
-      },
-    };
-    const outcomes: Record<string, string> = {};
-    for (const [name, attempt] of Object.entries(attempts)) {
-      try {
-        outcomes[name] = `стигна: ${String(attempt())}`;
-      } catch {
-        outcomes[name] = "отказано";
+    // Нито една заявка не е стигнала до сървър: спрял ги е CSP на панела.
+    expect(seen).toEqual([]);
+    expect(new Set(blocked)).toEqual(new Set(["csp"]));
+
+    // Последният изход: панелът праща собствения си iframe на друг адрес с данните в него.
+    // Адресът е достижим, но приложението не пуска рамките си извън своя произход.
+    const target = `${serverOrigin}/api/health?${leak}-navigation`;
+    expect((await request.get(target)).status()).toBe(200);
+    const refusals: string[] = [];
+    page.on("console", (message) => {
+      if (message.text().includes("frame-src 'self'")) {
+        refusals.push(message.text());
       }
-    }
-    return outcomes;
+    });
+    await frame
+      .evaluate((url) => {
+        window.location.href = url;
+      }, target)
+      .catch(() => {});
+    await expect.poll(() => refusals).toHaveLength(1);
+    expect(refusals[0]).toContain(serverOrigin);
+    expect(seen).toEqual([]);
+
+    // Приложението е непипнато.
+    expect(page.context().pages()).toHaveLength(1);
+    await expect(page.getByRole("heading", { name: colleague })).toBeVisible();
+    expect(page.url()).toContain("/kolegi/");
+    expect(await page.evaluate(() => localStorage.getItem("kolega-secret"))).toBe(leak);
+    expect(await page.evaluate(() => document.cookie)).toBe(`kolega_secret=${leak}`);
   });
-  expect(new Set(Object.values(reach))).toEqual(new Set(["отказано"]));
-  expect(Object.keys(reach)).toHaveLength(13);
-
-  // Нито една заявка не е стигнала до сървър: спрял ги е CSP на панела.
-  expect(seen).toEqual([]);
-  expect(new Set(blocked)).toEqual(new Set(["csp"]));
-
-  // Последният изход: панелът праща собствения си iframe на друг адрес с данните в него.
-  // Адресът е достижим, но приложението не пуска рамките си извън своя произход.
-  const target = `${serverOrigin}/api/health?${leak}-navigation`;
-  expect((await request.get(target)).status()).toBe(200);
-  const refusals: string[] = [];
-  page.on("console", (message) => {
-    if (message.text().includes("frame-src 'self'")) {
-      refusals.push(message.text());
-    }
-  });
-  await frame
-    .evaluate((url) => {
-      window.location.href = url;
-    }, target)
-    .catch(() => {});
-  await expect.poll(() => refusals).toHaveLength(1);
-  expect(refusals[0]).toContain(serverOrigin);
-  expect(seen).toEqual([]);
-
-  // Приложението е непипнато.
-  expect(page.context().pages()).toHaveLength(1);
-  await expect(page.getByRole("heading", { name: "Треньор" })).toBeVisible();
-  expect(page.url()).toContain("/kolegi/");
-  expect(await page.evaluate(() => localStorage.getItem("kolega-secret"))).toBe(leak);
-  expect(await page.evaluate(() => document.cookie)).toBe(`kolega_secret=${leak}`);
-});
+}
 
 test("кодът в панела не чете и не променя запис на друг колега", async ({ page, request }) => {
   const moduleId = await trainerId(request);

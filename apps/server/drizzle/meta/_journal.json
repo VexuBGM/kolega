@@ -64,6 +64,13 @@
       "when": 1796198456588,
       "tag": "0008_trash_and_colleague_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796200666110,
+      "tag": "0009_panel_codegen",
+      "breakpoints": true
     }
   ]
 }

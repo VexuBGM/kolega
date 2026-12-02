@@ -13,7 +13,10 @@ import { listFacts } from "../memory/store.ts";
 import type { ModelLayer } from "../models/layer.ts";
 import { type ModuleSpec, parseModuleSpec, renderModuleSpec, SpecError } from "../modules/spec.ts";
 import { type CatalogueEntry, loadModuleSpec } from "../modules/store.ts";
+import { type PanelBuilder, panelBuildKey } from "../panel/build.ts";
+import { panelCatalog } from "../panel/catalog.ts";
 import { BUILD_TOOL, BUILDER, FINISH_TOOL, RESUME_TOOL, UPDATE_TOOL } from "./names.ts";
+import { generatePanel } from "./panel.ts";
 
 export type Build = typeof builds.$inferSelect;
 type Detail = NonNullable<Build["detail"]>;
@@ -26,6 +29,8 @@ export type BuilderContext = {
   /** Целият разговор, със съобщенията от строенето. */
   history: ChatMessage[];
   catalogue: CatalogueEntry[];
+  /** Проверката на типовете и сборката на кода на панела. */
+  buildPanel: PanelBuilder;
   emit: (event: ChatStreamEvent) => Promise<void>;
   onUsage?: ((role: ModelRole, usage: AgentUsage) => void) | undefined;
 };
@@ -180,16 +185,33 @@ export async function continueBuild(
   }
   const previous = lastBuilderMessage(ctx, build);
   const answer = normalized(last.text);
+  // Има чернова на панела: резюмето е одобрено и вече се гледа панелът (#63).
+  const panelStage = build.panelSource !== null;
 
   if (sameChoices(previous?.choices, [t.builder.accept, t.builder.fix])) {
     if (answer === normalized(t.builder.accept)) {
       await tag(ctx, last, build);
-      return accept(ctx, build);
+      return panelStage ? accept(ctx, build, true) : writePanel(ctx, build);
     }
     if (answer === normalized(t.builder.fix)) {
       await tag(ctx, last, build);
       return { text: t.builder.whatToFix, details: { buildId: build.id } };
     }
+  }
+  if (panelStage && sameChoices(previous?.choices, [t.builder.withoutPanel, t.builder.fix])) {
+    if (answer === normalized(t.builder.withoutPanel)) {
+      await tag(ctx, last, build);
+      return accept(ctx, build, false);
+    }
+    if (answer === normalized(t.builder.fix)) {
+      await tag(ctx, last, build);
+      return { text: t.builder.whatToFix, details: { buildId: build.id } };
+    }
+  }
+  // „Поправи“ при панела: казаното с думи отива при пишещия кода, а не при строителя.
+  if (panelStage && previous?.text === t.builder.whatToFix) {
+    await tag(ctx, last, build);
+    return writePanel(ctx, build, last.text);
   }
   if (build.detail === null && sameChoices(previous?.choices, t.builder.detailChoices)) {
     const index = t.builder.detailChoices.findIndex((choice) =>
@@ -221,10 +243,53 @@ async function tag(ctx: BuilderContext, message: ChatMessage, build: Build) {
   message.buildId = build.id;
 }
 
-/** „Изглежда добре“: колегата влиза в каталога, а KOLEGA получава само кратко резюме. */
-async function accept(ctx: BuilderContext, build: Build): Promise<BuildReply> {
+/**
+ * Пише кода на панела от готовата спецификация и показва прегледа му. Ако кодът не
+ * се събере и след всички опити, колегата може да се включи без панел, а черновата
+ * на панела остава. С `wish` е „Поправи“: какво потребителят иска да се смени.
+ */
+async function writePanel(ctx: BuilderContext, build: Build, wish?: string): Promise<BuildReply> {
+  await ctx.emit({ type: "writer", colleague: BUILDER });
+  await ctx.emit({ type: "text-delta", text: t.builder.buildingPanel });
+  const generated = await generatePanel({
+    model: ctx.models.modelFor("codegen"),
+    spec: renderModuleSpec(build.spec),
+    catalog: await panelCatalog(),
+    buildPanel: ctx.buildPanel,
+    change:
+      wish !== undefined && build.panelSource ? { source: build.panelSource, wish } : undefined,
+    onUsage: (usage) => ctx.onUsage?.("codegen", usage),
+  });
+  build.panelSource = generated.source;
+  build.panelHtml = generated.ok ? generated.html : null;
+  await saveBuild(ctx.db, build.id, {
+    panelSource: build.panelSource,
+    panelHtml: build.panelHtml,
+  });
+  if (!generated.ok) {
+    return {
+      text: t.builder.panelGaveUp,
+      details: { buildId: build.id, choices: [t.builder.withoutPanel, t.builder.fix] },
+    };
+  }
+  return {
+    text: t.builder.panelReady,
+    details: {
+      buildId: build.id,
+      choices: [t.builder.accept, t.builder.fix],
+      panelPreview: await panelBuildKey(generated.source),
+    },
+  };
+}
+
+/**
+ * „Изглежда добре“: колегата влиза в каталога, а KOLEGA получава само кратко резюме.
+ * Спецификацията и кодът на панела са една версия на колегата.
+ */
+async function accept(ctx: BuilderContext, build: Build, withPanel: boolean): Promise<BuildReply> {
   const markdown = renderModuleSpec(build.spec);
-  const loaded = await loadModuleSpec(ctx.db, { ownerId: ctx.ownerId, markdown });
+  const panelSource = withPanel ? (build.panelSource ?? undefined) : undefined;
+  const loaded = await loadModuleSpec(ctx.db, { ownerId: ctx.ownerId, markdown, panelSource });
   await saveBuild(ctx.db, build.id, { state: "done" });
   return {
     text: t.builder.done(loaded.spec.name, loaded.spec.description),
@@ -286,7 +351,15 @@ async function runBuilder(
           ...build.proposed.filter((part) => !changed.includes(part)),
           ...proposed.filter((part) => changed.includes(part)),
         ];
-        await saveBuild(ctx.db, build.id, { spec: build.spec, proposed: build.proposed });
+        // Панелът е писан по старата спецификация: след новото резюме се пише наново.
+        build.panelSource = null;
+        build.panelHtml = null;
+        await saveBuild(ctx.db, build.id, {
+          spec: build.spec,
+          proposed: build.proposed,
+          panelSource: null,
+          panelHtml: null,
+        });
         return { ok: true };
       },
     },
