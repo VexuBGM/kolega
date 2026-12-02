@@ -2,7 +2,12 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { ModelRole } from "@kolega/shared";
 import type { LanguageModel } from "ai";
-import { LOCAL_PROVIDER, type LocalModelConfig, type ModelsConfig } from "./config.ts";
+import {
+  LOCAL_PROVIDER,
+  type LocalModelConfig,
+  type ModelRef,
+  type ModelsConfig,
+} from "./config.ts";
 import { createEchoProvider } from "./fake.ts";
 
 /** Модел, който може да се подаде на `generateText` и `streamText`. */
@@ -14,24 +19,31 @@ export type ModelProvider = (modelId: string) => Model;
 export type ModelLayer = {
   /** Моделът за дадена роля според конфигурацията. Кодът никога не назовава модел сам. */
   modelFor(role: ModelRole): Model;
+  /** Моделите по роля от конфигурацията на сървъра, преди изборите в настройките. */
+  readonly models: ModelsConfig;
+  /** Същият слой, но с други модели за някои роли (изборът от настройките, #67). */
+  withModels(overrides: Partial<ModelsConfig>): ModelLayer;
 };
 
 export function createModelLayer(options: {
   models: ModelsConfig;
   providers: Record<string, ModelProvider>;
 }): ModelLayer {
+  function modelOf(role: ModelRole, ref: ModelRef): Model {
+    const provider = options.providers[ref.provider];
+    if (!provider) {
+      const known = Object.keys(options.providers).join(", ");
+      throw new Error(
+        `Непознат доставчик на модели „${ref.provider}“ за роля „${role}“. Познати: ${known}.`,
+      );
+    }
+    return provider(ref.model);
+  }
   return {
-    modelFor(role) {
-      const ref = options.models[role];
-      const provider = options.providers[ref.provider];
-      if (!provider) {
-        const known = Object.keys(options.providers).join(", ");
-        throw new Error(
-          `Непознат доставчик на модели „${ref.provider}“ за роля „${role}“. Познати: ${known}.`,
-        );
-      }
-      return provider(ref.model);
-    },
+    models: options.models,
+    modelFor: (role) => modelOf(role, options.models[role]),
+    withModels: (overrides) =>
+      createModelLayer({ ...options, models: { ...options.models, ...overrides } }),
   };
 }
 

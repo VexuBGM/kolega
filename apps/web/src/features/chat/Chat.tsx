@@ -36,7 +36,7 @@ function Message(props: {
 type Live = { colleague: ChatColleague | null; text: string };
 
 /** Чатът с KOLEGA и колегите: записаният разговор, отговор на части и нов опит при грешка. */
-export function Chat({ api = chatApi }: { api?: ChatApi }) {
+export function Chat({ api = chatApi, title = t.chat.title }: { api?: ChatApi; title?: string }) {
   /** Записаните съобщения. `null` значи, че разговорът още се зарежда. */
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [draft, setDraft] = useState("");
@@ -149,10 +149,7 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
   const choices = !busy && sending === null ? (messages?.at(-1)?.choices ?? []) : [];
 
   return (
-    <section
-      aria-label={t.chat.title}
-      className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col"
-    >
+    <section aria-label={title} className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col">
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {messages === null && failure !== "load" && (
           <p role="status" className="text-muted-foreground">
