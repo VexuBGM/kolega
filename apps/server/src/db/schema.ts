@@ -100,4 +100,6 @@ export const recordChanges = pgTable(
   (table) => [index("record_changes_record_idx").on(table.recordId)],
 );
 
+export * from "./build-schema.ts";
 export * from "./chat-schema.ts";
+export * from "./memory-schema.ts";

@@ -21,6 +21,21 @@ import { cn } from "@/lib/utils";
 import { followHandoff, watchLast } from "./chat-links";
 import { CHAT_WIDTH, clampChatWidth, readChatWidth, saveChatWidth } from "./chat-width";
 
+/** Адресът на настройките. */
+export const SETTINGS_PATH = "/nastroiki";
+
+/** Линкът към настройките: в горната лента на лаптоп и горе на началния екран на телефон. */
+export function SettingsLink() {
+  return (
+    <a
+      href={SETTINGS_PATH}
+      className="rounded-lg px-2 font-semibold text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-2"
+    >
+      {t.settings.link}
+    </a>
+  );
+}
+
 /** Адресът носи `?chat`, когато чатът трябва да е отворен веднага (след предаване). */
 const OPEN_CHAT_PARAM = "chat";
 
@@ -72,8 +87,8 @@ function TopNav(props: { current?: string; load: () => Promise<ModuleSummary[]> 
         </a>
         <ColleagueList current={props.current} load={props.load} />
       </div>
-      {/* Тук отива и линкът към настройките (#59). */}
       <div className="flex shrink-0 items-center gap-3">
+        <SettingsLink />
         <ThemeToggle />
       </div>
     </header>

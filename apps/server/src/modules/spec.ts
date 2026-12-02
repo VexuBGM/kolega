@@ -1,4 +1,4 @@
-import { parse as parseYaml } from "yaml";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { z } from "zod";
 import { bg } from "zod/locales";
 
@@ -272,4 +272,46 @@ export function parseModuleSpec(markdown: string): ModuleSpec {
     throw new SpecError(issues);
   }
   return result.data;
+}
+
+/**
+ * Обратното на `parseModuleSpec`: Markdown от частите на спецификацията. Не проверява нищо;
+ * липсваща или грешна част се хваща после от `parseModuleSpec`.
+ */
+export function renderModuleSpec(parts: {
+  name?: string | undefined;
+  description?: string | undefined;
+  recordTypes?: unknown[] | undefined;
+  links?: unknown[] | undefined;
+  purposes?: string[] | undefined;
+  instructions?: string | undefined;
+  panel?: string | undefined;
+}): string {
+  const frontmatter = Object.fromEntries(
+    Object.entries({
+      name: parts.name,
+      description: parts.description,
+      recordTypes: parts.recordTypes,
+      links: parts.links,
+    }).filter(([, value]) => value !== undefined),
+  );
+  const purposes = (parts.purposes ?? []).map((purpose) => `- ${purpose}`).join("\n");
+  return [
+    "---",
+    stringifyYaml(frontmatter).trimEnd(),
+    "---",
+    "",
+    `# ${SECTIONS.purposes}`,
+    "",
+    purposes,
+    "",
+    `# ${SECTIONS.instructions}`,
+    "",
+    parts.instructions ?? "",
+    "",
+    `# ${SECTIONS.panel}`,
+    "",
+    parts.panel ?? "",
+    "",
+  ].join("\n");
 }

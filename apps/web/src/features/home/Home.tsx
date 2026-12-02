@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { colleaguePath } from "@/features/colleagues/ColleagueList";
 import { HealthStatus } from "@/features/health/HealthStatus";
-import { Screen } from "@/features/layout/Screen";
+import { Screen, SettingsLink } from "@/features/layout/Screen";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
 import { t } from "@/i18n/bg";
 import type { ChatApi } from "@/lib/chat-api";
@@ -29,11 +29,14 @@ export function Home(props: { api?: ChatApi; loadColleagues?: () => Promise<Modu
     <Screen api={props.api} loadColleagues={loadColleagues}>
       {({ openChat }) => (
         <>
-          <header className="flex items-center justify-between gap-3 border-b px-4 py-2 lg:hidden">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2 lg:hidden">
             <span className="font-display font-semibold text-lg tracking-tight">
               {t.chat.kolegaName}
             </span>
-            <ThemeToggle />
+            <div className="flex items-center gap-2">
+              <SettingsLink />
+              <ThemeToggle />
+            </div>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto">
             <div className="mx-auto flex max-w-3xl flex-col gap-6 p-4 lg:p-8">

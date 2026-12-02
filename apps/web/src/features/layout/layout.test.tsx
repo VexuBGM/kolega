@@ -206,6 +206,10 @@ describe("Screen: панелът отпред, чатът закачен (#72)",
     const tab = await screen.findByRole("link", { name: /Финанси/ });
     expect(tab.getAttribute("href")).toBe("/kolegi/m-2");
     expect(screen.getByRole("link", { name: /Треньор/ }).getAttribute("aria-current")).toBe("page");
+    // Линкът към настройките (#59) е в същата лента.
+    expect(screen.getByRole("link", { name: t.settings.link }).getAttribute("href")).toBe(
+      "/nastroiki",
+    );
   });
 });
 
