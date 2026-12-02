@@ -2,6 +2,7 @@ import type { HealthResponse } from "@kolega/shared";
 import { Hono } from "hono";
 import { chatRoutes } from "./chat/routes.ts";
 import { type Db, pingDatabase } from "./db/client.ts";
+import { memoryRoutes } from "./memory/routes.ts";
 import { DEFAULT_MODELS } from "./models/config.ts";
 import { createModelLayer, defaultProviders, type ModelLayer } from "./models/layer.ts";
 import { buildPanel, type PanelBuilder } from "./panel/build.ts";
@@ -38,6 +39,7 @@ export function createApp(deps: {
     "/api/modules",
     moduleRoutes({ db: deps.db, buildPanel: deps.buildPanel ?? buildPanel }),
   );
+  app.route("/api/memory", memoryRoutes({ db: deps.db }));
 
   // Последно: поднасянето на приложението хваща всички адреси извън `/api`.
   if (deps.webDir) {

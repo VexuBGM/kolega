@@ -202,4 +202,35 @@ test("чат с KOLEGA през истинското приложение", asyn
     await expect(messages(page)).toHaveCount(12);
     expect((await shown(page)).at(-1)).toEqual(["user", confused]);
   });
+
+  // Паметта е тук, а не в свой файл: тя се пълни през същия разговор в същата база.
+  const knee = "имам контузия на коляното";
+  const coachMemory = () => page.getByRole("group", { name: "Треньор" });
+
+  await test.step("казвам на Треньора за контузия и в настройките му виждам този факт", async () => {
+    // С този знак ехо моделът записва текста след него в паметта на колегата.
+    await input(page).fill(`Треньор, [запомни] ${knee}`);
+    await input(page).press("Enter");
+    await expect(messages(page)).toHaveCount(14);
+    await expect(messages(page).last()).toHaveAttribute("data-author", "Треньор");
+    await expect(messages(page).last()).not.toHaveAttribute("data-streaming");
+
+    await page.getByRole("link", { name: "Настройки" }).click();
+    await expect(page).toHaveURL(/\/nastroiki$/);
+    await expect(coachMemory().getByText(knee)).toBeVisible();
+    await expect(page.getByRole("group", { name: "KOLEGA (обща памет)" })).not.toContainText(knee);
+  });
+
+  await test.step("изтривам факта от настройките и той не се връща след презареждане", async () => {
+    await coachMemory()
+      .getByRole("button", { name: `Изтрий „${knee}“` })
+      .click();
+    await expect(coachMemory().getByText(knee)).toHaveCount(0);
+
+    await page.reload();
+    await expect(coachMemory()).toContainText("Още нищо не помни.");
+
+    await page.getByRole("link", { name: "Към чата" }).click();
+    await expect(messages(page)).toHaveCount(14);
+  });
 });
