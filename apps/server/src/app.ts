@@ -8,6 +8,7 @@ import { createModelLayer, defaultProviders, type ModelLayer } from "./models/la
 import { modelSettingsRoutes } from "./models/settings.ts";
 import { trashRoutes } from "./modules/trash.ts";
 import { buildPanel, type PanelBuilder } from "./panel/build.ts";
+import { panelCatalogRoutes } from "./panel/catalog.ts";
 import { moduleRoutes } from "./panel/routes.ts";
 import { serveWeb } from "./web.ts";
 
@@ -45,6 +46,11 @@ export function createApp(deps: {
   );
   app.route("/api/settings/models", modelSettingsRoutes({ db: deps.db, models }));
   app.route("/api/trash", trashRoutes({ db: deps.db, now }));
+
+  app.route(
+    "/api/panel-catalog",
+    panelCatalogRoutes({ buildPanel: deps.buildPanel ?? buildPanel }),
+  );
 
   // Последно: поднасянето на приложението хваща всички адреси извън `/api`.
   if (deps.webDir) {

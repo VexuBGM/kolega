@@ -25,6 +25,7 @@ const SOURCE_FILE = "panel.tsx";
 const require = createRequire(import.meta.url);
 /** Пакетът, който работи вътре в панела: общият вход и основният стил. */
 const runtimeDir = dirname(require.resolve("@kolega/panel/package.json"));
+export const panelRuntimeDir = runtimeDir;
 const runtimeRequire = createRequire(join(runtimeDir, "package.json"));
 const runtimeEntry = join(runtimeDir, "src/index.ts");
 const tscBin = join(dirname(require.resolve("typescript/package.json")), "bin/tsc");
@@ -38,8 +39,15 @@ let runtimeFingerprint: Promise<string> | undefined;
 function fingerprintRuntime(): Promise<string> {
   runtimeFingerprint ??= (async () => {
     const hash = createHash("sha256");
-    const files = (await readdir(join(runtimeDir, "src"))).sort();
-    for (const file of ["package.json", ...files.map((name) => join("src", name))]) {
+    const entries = await readdir(join(runtimeDir, "src"), {
+      recursive: true,
+      withFileTypes: true,
+    });
+    const files = entries
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name).slice(runtimeDir.length + 1))
+      .sort();
+    for (const file of ["package.json", ...files]) {
       hash.update(file).update(await readFile(join(runtimeDir, file)));
     }
     hash.update(await readFile(new URL(import.meta.url)));
