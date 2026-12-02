@@ -9,6 +9,7 @@ import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fake.ts";
 import { createModelLayer } from "../models/layer.ts";
 import { ensureSampleModule, loadModuleSpec } from "../modules/store.ts";
+import { ASK_TOOL, DESCRIBE_TOOL } from "./ask.ts";
 import { HANDOFF_TOOL, RETURN_TOOL } from "./colleagues.ts";
 
 /** Втори колега за тестовете: до Треньора, с друг тип запис и други инструкции. */
@@ -320,7 +321,7 @@ describe("колега в чата", () => {
       await send(app, "KOLEGA, а ти?");
 
       expect(toolNames(calls.colleague[0])).toContain(RETURN_TOOL);
-      expect(toolNames(calls.kolega[0])).toEqual([HANDOFF_TOOL]);
+      expect(toolNames(calls.kolega[0])).toEqual([HANDOFF_TOOL, ASK_TOOL, DESCRIBE_TOOL]);
     });
   });
 
@@ -435,7 +436,7 @@ describe("колега в чата", () => {
       expect(system).toContain("Финанси: Пази сметка на разходите ти.");
       expect(system).not.toContain(COACH_INSTRUCTIONS);
       expect(system).not.toContain(FINANCES_INSTRUCTIONS);
-      expect(toolNames(calls.kolega[0])).toEqual([HANDOFF_TOOL]);
+      expect(toolNames(calls.kolega[0])).toEqual([HANDOFF_TOOL, ASK_TOOL, DESCRIBE_TOOL]);
       // И в самия tool няма нищо от типовете записи на колегите.
       const tools = JSON.stringify(calls.kolega[0]?.options.tools);
       expect(tools).not.toContain("тренировка");
@@ -471,6 +472,8 @@ describe("колега в чата", () => {
         "delete_record",
         "add_goal",
         "list_goals",
+        ASK_TOOL,
+        DESCRIBE_TOOL,
         RETURN_TOOL,
       ]);
       const tools = JSON.stringify(calls.colleague[0]?.options.tools);

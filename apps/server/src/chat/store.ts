@@ -1,4 +1,4 @@
-import type { ChatColleague, ChatMessage } from "@kolega/shared";
+import type { ChatAsk, ChatColleague, ChatMessage } from "@kolega/shared";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { chatMessages, modules } from "../db/schema.ts";
@@ -16,6 +16,7 @@ function toMessage(row: Row, colleagueName: string | null): ChatMessage {
         ? { id: row.moduleId, name: colleagueName }
         : null,
     ...(row.choices ? { choices: row.choices } : {}),
+    ...(row.asks ? { asks: row.asks } : {}),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -36,6 +37,7 @@ export async function listMessages(db: Db, ownerId: string): Promise<ChatMessage
 export type ReplyDetails = {
   colleague?: ChatColleague | null;
   choices?: string[];
+  asks?: ChatAsk[];
 };
 
 export async function addMessage(
@@ -53,6 +55,7 @@ export async function addMessage(
       text,
       moduleId: details.colleague?.id ?? null,
       choices: details.choices ?? null,
+      asks: details.asks?.length ? details.asks : null,
     })
     .returning();
   return toMessage(rows[0] as Row, details.colleague?.name ?? null);
