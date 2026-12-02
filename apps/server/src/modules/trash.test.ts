@@ -19,8 +19,34 @@ import { addFact, listFacts } from "../memory/store.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall } from "../models/fake.ts";
 import { createModelLayer } from "../models/layer.ts";
-import { currentSpec, ensureSampleModule, listCatalogue, sampleSpecMarkdown } from "./store.ts";
+import {
+  currentSpec,
+  ensureSampleModule,
+  listCatalogue,
+  loadModuleSpec,
+  sampleSpecMarkdown,
+} from "./store.ts";
 import { purgeTrash, TRASH_DAYS } from "./trash.ts";
+
+/** Втори колега за тестовете с кошчето. */
+const FINANCES = `---
+name: Финанси
+description: Пази сметка на разходите ти.
+recordTypes:
+  - name: разход
+    fields:
+      - { name: дата, type: date, required: true }
+      - { name: сума, type: number, required: true }
+---
+
+# Предназначение
+
+- Да знам за какво харча.
+
+# Инструкции
+
+Записвай разходите в левове.
+`;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DELETED = new Date(2026, 11, 1, 12, 0);
@@ -172,10 +198,40 @@ describe("кошче за колеги", () => {
     expect((await post(app, "/api/trash", {})).status).toBe(400);
   });
 
+  /** Втори колега с данни навсякъде: чистенето на Треньора не бива да ги пипне. */
+  async function fillFinances() {
+    const { moduleId } = await loadModuleSpec(database.db, {
+      ownerId: LOCAL_OWNER,
+      markdown: FINANCES,
+    });
+    const money = { ownerId: LOCAL_OWNER, moduleId };
+    const entry = await openDataEntry(database.db, money);
+    const expense = await entry.add(
+      { type: "разход", fields: { дата: "2026-11-30", сума: 12 } },
+      "colleague",
+    );
+    await entry.update(expense.id, { fields: { сума: 15 } }, "user");
+    await addFact(database.db, money, "Спестява за колело.");
+    await database.db.insert(moduleVersions).values({
+      id: randomUUID(),
+      ownerId: LOCAL_OWNER,
+      moduleId,
+      version: 2,
+      specMarkdown: FINANCES,
+    });
+    await database.db.update(modules).set({ currentVersion: 2 }).where(eq(modules.id, moduleId));
+    await database.db.insert(chatMessages).values([
+      { ownerId: LOCAL_OWNER, role: "assistant", text: "Записах 12 лв.", moduleId },
+      { ownerId: LOCAL_OWNER, role: "user", text: "Колко похарчих?", chatModuleId: moduleId },
+    ]);
+    return { moduleId, expenseId: expense.id };
+  }
+
   it("колега, стоял над 30 дни в кошчето, се трие завинаги заедно с данните си", async () => {
     const app = appWith();
     await fillCoach();
-    // Друг колега и общата памет на KOLEGA остават непокътнати.
+    const finances = await fillFinances();
+    // Общата памет на KOLEGA и съобщенията на потребителя в главния чат остават.
     await addFact(database.db, { ownerId: LOCAL_OWNER, moduleId: null }, "Казва се Мария.");
     await database.db
       .insert(chatMessages)
@@ -185,21 +241,41 @@ describe("кошче за колеги", () => {
     // На 30-ия ден още е в кошчето.
     now = daysAfter(TRASH_DAYS);
     expect(await trash(app)).toHaveLength(1);
-    expect(await database.db.select().from(records)).toHaveLength(1);
+    expect(await database.db.select().from(records)).toHaveLength(2);
 
     now = daysAfter(TRASH_DAYS + 1);
     expect(await trash(app)).toEqual([]);
     expect((await post(app, `/api/trash/${coachId}/restore`)).status).toBe(404);
-    expect(await database.db.select().from(modules)).toEqual([]);
-    expect(await database.db.select().from(moduleVersions)).toEqual([]);
-    expect(await database.db.select().from(records)).toEqual([]);
-    expect(await database.db.select().from(recordChanges)).toEqual([]);
-    expect((await database.db.select().from(memoryFacts)).map((fact) => fact.text)).toEqual([
+
+    // От Треньора не остава нищо.
+    const owners = async (table: typeof records | typeof recordChanges | typeof moduleVersions) =>
+      (await database.db.select({ moduleId: table.moduleId }).from(table)).map(
+        (row) => row.moduleId,
+      );
+    expect((await database.db.select().from(modules)).map((row) => row.id)).toEqual([
+      finances.moduleId,
+    ]);
+    expect(await owners(moduleVersions)).toEqual([finances.moduleId, finances.moduleId]);
+    expect(await owners(records)).toEqual([finances.moduleId]);
+    expect(await owners(recordChanges)).toEqual([finances.moduleId, finances.moduleId]);
+
+    // Финанси е непокътнат: записът с историята, паметта, версията и двата чата.
+    const money = { ownerId: LOCAL_OWNER, moduleId: finances.moduleId };
+    const entry = await openDataEntry(database.db, money);
+    expect((await entry.get(finances.expenseId)).fields).toMatchObject({ сума: 15 });
+    expect((await entry.history(finances.expenseId)).map((change) => change.action)).toEqual([
+      "create",
+      "update",
+    ]);
+    expect((await currentSpec(database.db, money))?.version).toBe(2);
+    expect(await listFacts(database.db, money)).toMatchObject([{ text: "Спестява за колело." }]);
+    expect((await database.db.select().from(memoryFacts)).map((fact) => fact.text).sort()).toEqual([
       "Казва се Мария.",
+      "Спестява за колело.",
     ]);
-    expect((await database.db.select().from(chatMessages)).map((message) => message.text)).toEqual([
-      "Ей",
-    ]);
+    expect(
+      (await database.db.select().from(chatMessages)).map((message) => message.text).sort(),
+    ).toEqual(["Ей", "Записах 12 лв.", "Колко похарчих?"]);
   });
 
   it("чистенето не пипа колеги извън кошчето или с неизтекъл срок", async () => {

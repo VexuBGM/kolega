@@ -15,6 +15,9 @@ export const bg = {
     colleagueWriting: (name: string) => `${name} пише…`,
     /** Името на групата бутони, с които се избира колега. */
     choose: "Избери колега",
+    /** Кратък ред, когато колега (или KOLEGA) пита друг колега. */
+    asked: (from: string, to: string) => `${from} попита ${to}`,
+    asks: "Попитани колеги",
     retry: "Опитай пак",
     replyFailed: "KOLEGA не успя да отговори. Съобщението ти е запазено.",
     toolsFailed:

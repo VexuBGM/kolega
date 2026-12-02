@@ -8,8 +8,28 @@ import { addFact } from "../memory/store.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fake.ts";
 import { createModelLayer } from "../models/layer.ts";
-import { ensureSampleModule } from "../modules/store.ts";
+import { ensureSampleModule, loadModuleSpec } from "../modules/store.ts";
 import { HANDOFF_TOOL, RETURN_TOOL } from "./colleagues.ts";
+
+/** Втори колега: Треньорът не бива да стига до записите му. */
+const FINANCES = `---
+name: Финанси
+description: Пази сметка на разходите ти.
+recordTypes:
+  - name: разход
+    fields:
+      - { name: дата, type: date, required: true }
+      - { name: сума, type: number, required: true }
+---
+
+# Предназначение
+
+- Да знам за какво харча.
+
+# Инструкции
+
+Записвай разходите в левове.
+`;
 
 const TODAY = new Date(2026, 11, 1, 18, 30);
 
@@ -156,6 +176,42 @@ describe("отделен чат на колегата", () => {
     const entry = await openDataEntry(database.db, { ownerId: LOCAL_OWNER, moduleId: coachId });
     const { records } = await entry.list({ type: "тренировка" });
     expect(records.map((record) => record.fields.вид)).toEqual(["плуване"]);
+  });
+
+  it("отделният чат не дава достъп до записите на друг колега", async () => {
+    const { moduleId: financesId } = await loadModuleSpec(database.db, {
+      ownerId: LOCAL_OWNER,
+      markdown: FINANCES,
+    });
+    const money = await openDataEntry(database.db, { ownerId: LOCAL_OWNER, moduleId: financesId });
+    const expense = await money.add(
+      { type: "разход", fields: { дата: "2026-12-01", сума: 4242 } },
+      "user",
+    );
+    const { app, calls } = appWith({
+      colleague: [
+        {
+          toolCalls: [
+            { toolName: "list_records", input: { type: "разход" } },
+            { toolName: "update_record", input: { id: expense.id, fields: { сума: 1 } } },
+          ],
+        },
+        "Нямам такива записи.",
+      ],
+    });
+
+    await send(app, `${coachChat()}/messages`, "Колко похарчих?");
+
+    // Треньорът не вижда записите на Финанси и не може да промени чужд запис.
+    const results = JSON.stringify(
+      calls
+        .at(-1)
+        ?.options.prompt.filter((message) => message.role === "tool")
+        .flatMap((message) => message.content),
+    );
+    expect(results).not.toContain("4242");
+    expect(results).toContain("Няма такъв запис");
+    expect((await money.get(expense.id)).fields).toMatchObject({ сума: 4242 });
   });
 
   it("непознат колега или колега в кошчето няма чат", async () => {

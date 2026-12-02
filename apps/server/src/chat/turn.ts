@@ -17,6 +17,7 @@ import type { ModelLayer } from "../models/layer.ts";
 import { modelsOf } from "../models/settings.ts";
 import { type CatalogueEntry, currentSpec, listCatalogue } from "../modules/store.ts";
 import { type AgentResult, type AgentTool, type AgentUsage, runAgent } from "./agent.ts";
+import { askInstructions, askTools, createAskChain } from "./ask.ts";
 import { recordTools } from "./colleague-tools.ts";
 import {
   calledByName,
@@ -107,8 +108,18 @@ export async function runTurn(
   const kept: { text: string; colleague: ChatColleague | null }[] = [];
   /** Кои колеги вече са участвали в този ход. */
   const took = new Set<string>();
-  // В отделния чат на колега няма към кого да върне разговора.
+  // В отделния чат на колега няма към кого да върне разговора. Да пита други колеги (#65)
+  // обаче може и там: това е умение на колегата, не на главния чат.
   let kolegaTook = chat !== null;
+  /** Въпросите между колегите в този ход (#65). */
+  const chain = createAskChain({
+    ...deps,
+    models,
+    ownerId,
+    catalogue,
+    onAsked: (ask) => emit({ type: "asked", ask }),
+    onUsage: options.onUsage,
+  });
 
   const lastUser = history.findLast((message) => message.role === "user");
   const lastReply = history.findLast((message) => message.role === "assistant");
@@ -163,7 +174,8 @@ export async function runTurn(
       const message = await save(earlier.text, { colleague: earlier.colleague });
       await emit({ type: "message", message });
     }
-    await emit({ type: "done", message: await save(text, details) });
+    const asks = chain.asks.length > 0 ? { asks: chain.asks } : {};
+    await emit({ type: "done", message: await save(text, { ...details, ...asks }) });
     return { messages: saved };
   }
 
@@ -188,11 +200,13 @@ export async function runTurn(
       const reply = await run("kolega", null, {
         instructions:
           memory.instructions(kolegaInstructions(await loadVoice(deps.db, ownerId), catalogue)) +
-          kolegaBuildNote(build),
+          kolegaBuildNote(build) +
+          askInstructions(chain, null, took),
         tools: {
           ...(offered.length > 0 ? { [HANDOFF_TOOL]: handoffTool(offered) } : {}),
           ...memory.tools,
           ...kolegaBuildTools(builder, build),
+          ...askTools(chain, null, took),
         },
       });
       const building = await afterKolega(builder, reply.final, build);
@@ -232,11 +246,12 @@ export async function runTurn(
     }
     const canReturn = !kolegaTook;
     const reply = await run("colleague", colleague, {
-      instructions: memory.instructions(
-        colleagueInstructions(current.spec, { now: deps.now(), canReturn }),
-      ),
+      instructions:
+        memory.instructions(colleagueInstructions(current.spec, { now: deps.now(), canReturn })) +
+        askInstructions(chain, active),
       tools: {
         ...recordTools(entry, current.spec),
+        ...askTools(chain, active),
         ...(canReturn ? { [RETURN_TOOL]: returnTool() } : {}),
         ...memory.tools,
       },

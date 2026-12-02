@@ -1,5 +1,5 @@
 {
-  "id": "5cebf4ef-0584-4f8b-947d-51103247a5b2",
+  "id": "c2d35c01-fe19-45ea-a4f6-54f9ac374bcf",
   "prevId": "16eb7a89-4a09-42e6-8661-c74c4d5e7fc2",
   "version": "7",
   "dialect": "postgresql",
@@ -166,12 +166,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -550,9 +544,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "chat_module_id": {
-          "name": "chat_module_id",
-          "type": "text",
+        "asks": {
+          "name": "asks",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
