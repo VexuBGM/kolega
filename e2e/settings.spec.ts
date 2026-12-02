@@ -108,14 +108,13 @@ test("изтривам колега с потвърждение и го връщ
   });
 });
 
-test("отварям чата на колегата от панела му: съобщенията са отделни", async ({ page, request }) => {
+test("отварям чата на колегата по адреса му: съобщенията са отделни", async ({ page, request }) => {
   const name = unique("Организатор");
-  await createColleague(request, name);
+  const moduleId = await createColleague(request, name);
   const text = `Само за теб ${randomUUID().slice(0, 8)}`;
 
-  await page.goto("/");
-  await colleagueLink(page, name).click();
-  await page.getByRole("link", { name: `Отвори чата с ${name}` }).click();
+  // Горният бутон към този чат е махнат (#149); входът към него е #161.
+  await page.goto(`/kolegi/${encodeURIComponent(moduleId)}/chat`);
   await expect(page.getByRole("heading", { name: `Чат с ${name}` })).toBeVisible();
 
   await page.getByRole("textbox", { name: "Съобщение" }).fill(text);

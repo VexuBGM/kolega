@@ -33,8 +33,6 @@ export const bg = {
     loading: "Зареждам…",
     missing: "Няма такъв колега.",
     failed: "Не успях да заредя колегата. Опитай пак.",
-    openChat: "Чат",
-    openChatLabel: (name: string) => `Отвори чата с ${name}`,
     backToPanel: (name: string) => `Назад към панела на ${name}`,
     chatTitle: (name: string) => `Чат с ${name}`,
     chatIntro: (name: string) =>
