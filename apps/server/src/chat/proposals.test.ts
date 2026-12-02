@@ -4,18 +4,19 @@ import type {
   ChatProposalResponse,
   ChatStreamEvent,
 } from "@kolega/shared";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { openDataEntry } from "../data/entry.ts";
 import { onRecordChange, type RecordEvent } from "../data/events.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
-import { chatMessages, proposals } from "../db/schema.ts";
+import { chatMessages, proposals, records } from "../db/schema.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fake.ts";
 import { createModelLayer } from "../models/layer.ts";
 import { loadModuleSpec } from "../modules/store.ts";
-import { PROPOSE_TOOL } from "./proposals.ts";
+import { decideProposal, PROPOSE_TOOL } from "./proposals.ts";
 
 const TEACHER = `---
 name: Учител
@@ -296,6 +297,72 @@ describe("предложения между колегите", () => {
     expect((await decide(app, id, "decline")).status).toBe(409);
     expect(await organizerEvents()).toHaveLength(1);
     expect((await history(app)).at(-1)?.proposals?.[0]?.status).toBe("accepted");
+  });
+
+  it("предложение на друг собственик дава not_found и нищо не се записва", async () => {
+    const [row] = await database.db
+      .insert(proposals)
+      .values({
+        ownerId: "друг-собственик",
+        fromModuleId: teacherId,
+        toModuleId: organizerId,
+        type: "събитие",
+        fields: STUDY,
+        messageId: 2,
+      })
+      .returning();
+    const id = row?.id as number;
+
+    await expect(decideProposal(database.db, LOCAL_OWNER, id, "accept")).rejects.toMatchObject({
+      code: "not_found",
+    });
+    expect((await decide(appWith([]).app, id, "decline")).status).toBe(404);
+
+    const [after] = await database.db.select().from(proposals).where(eq(proposals.id, id));
+    expect(after).toMatchObject({ status: "pending", decidedAt: null, recordId: null });
+    expect(await organizerEvents()).toEqual([]);
+  });
+
+  it("колега в кошчето не получава предложения: няма го в tool-а и приемане не записва при него", async () => {
+    const { app, calls } = appWith([PROPOSE, PROPOSED_TEXT, "Организаторът вече го няма."]);
+    const reply = await send(app, "планирай ми учене за изпита");
+    const id = reply.proposals?.[0]?.id as number;
+
+    const trashed = await app.request("/api/trash", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ moduleId: organizerId }),
+    });
+    expect(trashed.ok).toBe(true);
+
+    // Вече направеното предложение не се приема и остава да чака.
+    expect((await decide(app, id, "accept")).status).toBe(422);
+    expect((await history(app)).at(-1)?.proposals?.[0]?.status).toBe("pending");
+    const rows = await database.db.select().from(records);
+    expect(rows).toEqual([]);
+    // Ново предложение към него не може да се направи: Учителят няма на кого да предлага.
+    await send(app, "и още едно учене");
+    const tools = (calls[2]?.options.tools ?? []).map((tool) => tool.name);
+    expect(tools).not.toContain(PROPOSE_TOOL);
+  });
+
+  it("в отделния чат на Учителя предложението работи като в главния", async () => {
+    const { app } = appWith([PROPOSE, PROPOSED_TEXT]);
+    const response = await app.request(`/api/chat/kolegi/${teacherId}/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "планирай ми учене за изпита" }),
+    });
+    expect(response.status).toBe(200);
+    await response.text();
+
+    const own = (await (await app.request(`/api/chat/kolegi/${teacherId}`)).json()) as {
+      messages: ChatMessage[];
+    };
+    const card = own.messages.at(-1)?.proposals?.[0];
+    expect(card).toMatchObject({ from: "Учител", to: "Организатор", status: "pending" });
+    expect((await decide(app, card?.id as number, "accept")).status).toBe(200);
+    expect(await organizerEvents()).toHaveLength(1);
   });
 
   it("непознато предложение е 404, а невалидно решение е 400", async () => {

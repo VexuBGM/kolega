@@ -4,6 +4,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { PanelFrame } from "@/features/panel/PanelFrame";
 import { t } from "@/i18n/bg";
 import { fetchModule } from "@/lib/modules-api";
+import { colleagueChatPath } from "./ColleagueChatScreen";
 
 type State =
   | { kind: "loading" }
@@ -64,6 +65,15 @@ export function ColleagueScreen(props: {
           </h1>
           {module && <p className="truncate text-muted-foreground text-xs">{module.description}</p>}
         </div>
+        {module && (
+          <a
+            href={colleagueChatPath(module.id)}
+            aria-label={t.colleagues.openChatLabel(module.name)}
+            className="flex h-control shrink-0 items-center rounded-lg border border-border px-3 font-semibold text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-2"
+          >
+            {t.colleagues.openChat}
+          </a>
+        )}
       </header>
       <main className="min-h-0 flex-1 bg-background">
         {state.kind === "loading" && <Notice text={t.colleagues.loading} />}

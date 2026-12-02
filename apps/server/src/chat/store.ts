@@ -1,5 +1,5 @@
 import type { ChatAsk, ChatColleague, ChatMessage } from "@kolega/shared";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { BUILDER } from "../builder/names.ts";
 import type { Db } from "../db/client.ts";
 import { chatMessages, modules } from "../db/schema.ts";
@@ -26,14 +26,26 @@ function toMessage(row: Row, colleagueName: string | null): ChatMessage {
   };
 }
 
-/** Целият разговор на собственика по реда на писане, с името на колегата до всеки негов отговор. */
-export async function listMessages(db: Db, ownerId: string): Promise<ChatMessage[]> {
+/**
+ * Целият разговор на собственика по реда на писане, с името на колегата до всеки негов отговор.
+ * `chat` е модулът на колега с отделния му чат (#67); без него е главният чат.
+ */
+export async function listMessages(
+  db: Db,
+  ownerId: string,
+  chat: string | null = null,
+): Promise<ChatMessage[]> {
   const rows = await db
     .select({ message: chatMessages, colleagueName: modules.name })
     .from(chatMessages)
     // Само модули на същия собственик: чужд колега не се вижда.
     .leftJoin(modules, and(eq(modules.id, chatMessages.moduleId), eq(modules.ownerId, ownerId)))
-    .where(eq(chatMessages.ownerId, ownerId))
+    .where(
+      and(
+        eq(chatMessages.ownerId, ownerId),
+        chat === null ? isNull(chatMessages.chatModuleId) : eq(chatMessages.chatModuleId, chat),
+      ),
+    )
     .orderBy(asc(chatMessages.id));
   return withProposals(
     db,
@@ -46,6 +58,8 @@ export async function listMessages(db: Db, ownerId: string): Promise<ChatMessage
 export type ReplyDetails = {
   colleague?: ChatColleague | null;
   choices?: string[];
+  /** Отделният чат на колега, в който е съобщението. Без него е главният чат. */
+  chat?: string | null;
   asks?: ChatAsk[];
   /** Съобщението е от разговора за строене на колега. */
   buildId?: number;
@@ -66,6 +80,7 @@ export async function addMessage(
       text,
       moduleId: details.colleague?.id ?? null,
       choices: details.choices ?? null,
+      chatModuleId: details.chat ?? null,
       asks: details.asks?.length ? details.asks : null,
       buildId: details.buildId ?? null,
     })
