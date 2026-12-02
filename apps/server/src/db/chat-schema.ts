@@ -1,3 +1,4 @@
+import type { ChatAsk } from "@kolega/shared";
 import { index, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
@@ -16,6 +17,8 @@ export const chatMessages = pgTable(
     moduleId: text("module_id"),
     /** Имена на колеги, между които KOLEGA пита потребителя да избере. */
     choices: jsonb("choices").$type<string[]>(),
+    /** Кои колеги са питани, докато се е писал отговорът (#65). */
+    asks: jsonb("asks").$type<ChatAsk[]>(),
     /** Строенето, към което е съобщението. Такива съобщения не влизат в контекста на KOLEGA. */
     buildId: integer("build_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
