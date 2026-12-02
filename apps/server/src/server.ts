@@ -7,6 +7,7 @@ import { migrateDatabase, openDatabase } from "./db/client.ts";
 import { LOCAL_OWNER } from "./db/owner.ts";
 import { createModelLayer, defaultProviders } from "./models/layer.ts";
 import { ensureSampleModule } from "./modules/store.ts";
+import { PURGE_INTERVAL_MS, purgeTrash } from "./modules/trash.ts";
 import type { PanelBuilder } from "./panel/build.ts";
 import { ensureSamplePanel } from "./panel/store.ts";
 
@@ -34,6 +35,15 @@ export async function startServer(
     await ensureSamplePanel(database.db, { ownerId: LOCAL_OWNER, moduleId: sample.moduleId });
   }
 
+  // Колегите с изтекъл срок в кошчето се трият при пускане и после на всеки час.
+  const purge = () =>
+    purgeTrash(database.db, new Date()).catch((error) =>
+      console.error("Кошчето не се изчисти:", error),
+    );
+  await purge();
+  const purgeTimer = setInterval(purge, PURGE_INTERVAL_MS);
+  purgeTimer.unref();
+
   const models = createModelLayer({
     models: config.models,
     providers: defaultProviders({ anthropicApiKey: config.anthropicApiKey, local: config.local }),
@@ -54,6 +64,7 @@ export async function startServer(
   return {
     port: (server.address() as AddressInfo).port,
     close: async () => {
+      clearInterval(purgeTimer);
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
         // Отворените потоци със събития иначе държат сървъра да не спре.

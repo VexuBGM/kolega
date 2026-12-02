@@ -16,3 +16,4 @@ export type ModelRole = (typeof MODEL_ROLES)[number];
 
 export type * from "./chat.ts";
 export type * from "./memory.ts";
+export type * from "./settings.ts";

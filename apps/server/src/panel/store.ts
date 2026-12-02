@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { ModuleSummary } from "@kolega/shared";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { modules, moduleVersions } from "../db/schema.ts";
 import { parseModuleSpec } from "../modules/spec.ts";
@@ -23,8 +23,13 @@ const currentVersion = and(
   eq(moduleVersions.version, modules.currentVersion),
 );
 
+/** Колегата на собственика. Колега в кошчето го няма (#67). */
 const inScope = (scope: Scope) =>
-  and(eq(modules.id, scope.moduleId), eq(modules.ownerId, scope.ownerId));
+  and(
+    eq(modules.id, scope.moduleId),
+    eq(modules.ownerId, scope.ownerId),
+    isNull(modules.deletedAt),
+  );
 
 const toSummary = (row: { id: string; name: string; specMarkdown: string }): ModuleSummary => ({
   id: row.id,
@@ -38,13 +43,13 @@ const summaryColumns = {
   specMarkdown: moduleVersions.specMarkdown,
 };
 
-/** Колегите на собственика по реда, в който са създадени. */
+/** Колегите на собственика по реда, в който са създадени, без тези в кошчето. */
 export async function listModules(db: Db, ownerId: string): Promise<ModuleSummary[]> {
   const rows = await db
     .select(summaryColumns)
     .from(modules)
     .innerJoin(moduleVersions, currentVersion)
-    .where(eq(modules.ownerId, ownerId))
+    .where(and(eq(modules.ownerId, ownerId), isNull(modules.deletedAt)))
     .orderBy(asc(modules.createdAt), asc(modules.id));
   return rows.map(toSummary);
 }

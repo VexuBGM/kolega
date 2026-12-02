@@ -1,4 +1,8 @@
 import { Chat } from "@/features/chat/Chat";
+import {
+  ColleagueChatScreen,
+  colleagueChatIdFromPath,
+} from "@/features/colleagues/ColleagueChatScreen";
 import { ColleagueList, colleagueIdFromPath } from "@/features/colleagues/ColleagueList";
 import { ColleagueScreen } from "@/features/colleagues/ColleagueScreen";
 import { HealthStatus } from "@/features/health/HealthStatus";
@@ -17,6 +21,10 @@ export const SETTINGS_PATH = "/nastroiki";
 export function App() {
   if (window.location.pathname === SHOWCASE_PATH) {
     return <Showcase />;
+  }
+  const chatId = colleagueChatIdFromPath(window.location.pathname);
+  if (chatId) {
+    return <ColleagueChatScreen moduleId={chatId} />;
   }
   const colleagueId = colleagueIdFromPath(window.location.pathname);
   if (colleagueId) {
