@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { doclingExtractor, type TextExtractor } from "./extract.ts";
+import { DOCLING_OCR_LANGUAGES, doclingExtractor, type TextExtractor } from "./extract.ts";
 
 /**
  * Проверка срещу истинския Docling: `pnpm test:docling` (иска пуснат docling-serve,
@@ -11,7 +11,7 @@ const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, im
 
 describe.skipIf(!url)("истинският Docling", () => {
   const extract: TextExtractor = (input) =>
-    doclingExtractor({ url: url as string, ocrLanguages: ["bg", "en"] })(input);
+    doclingExtractor({ url: url as string, ocrLanguages: DOCLING_OCR_LANGUAGES })(input);
 
   it("PDF на български: текстът по страници", async () => {
     const pages = await extract({

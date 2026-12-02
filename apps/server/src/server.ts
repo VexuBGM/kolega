@@ -5,7 +5,12 @@ import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
 import { migrateDatabase, openDatabase } from "./db/client.ts";
 import { LOCAL_OWNER } from "./db/owner.ts";
-import { doclingExtractor, fakeExtractor, missingDoclingExtractor } from "./documents/extract.ts";
+import {
+  DOCLING_OCR_LANGUAGES,
+  doclingExtractor,
+  fakeExtractor,
+  missingDoclingExtractor,
+} from "./documents/extract.ts";
 import { createDocumentService } from "./documents/service.ts";
 import { createModelLayer, defaultProviders } from "./models/layer.ts";
 import { ensureSampleModule } from "./modules/store.ts";
@@ -17,8 +22,6 @@ import { ensureSamplePanel } from "./panel/store.ts";
 export const SAMPLE_FLAG = "--sample";
 
 const DEFAULT_DOCUMENTS_DIR = ".data/documents";
-/** Езиците за OCR на сканирани документи: български, после английски. */
-const OCR_LANGUAGES = ["bg", "en"];
 
 export type RunningServer = {
   port: number;
@@ -56,7 +59,7 @@ export async function startServer(
       config.extractor === "fake"
         ? fakeExtractor
         : config.doclingUrl
-          ? doclingExtractor({ url: config.doclingUrl, ocrLanguages: OCR_LANGUAGES })
+          ? doclingExtractor({ url: config.doclingUrl, ocrLanguages: DOCLING_OCR_LANGUAGES })
           : missingDoclingExtractor,
     now: () => new Date(),
   });
