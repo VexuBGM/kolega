@@ -18,6 +18,7 @@
     "test:docling": "KOLEGA_DOCLING_TEST_URL=${KOLEGA_DOCLING_TEST_URL:-http://localhost:5001} vitest run --project server --testTimeout=600000 docling.live",
     "docker:smoke": "playwright test -c playwright.docker.config.ts",
     "eval": "pnpm --filter @kolega/server eval",
+    "test:search": "pnpm --filter @kolega/server test:search",
     "check:model": "pnpm --filter @kolega/server check:model"
   },
   "devDependencies": {

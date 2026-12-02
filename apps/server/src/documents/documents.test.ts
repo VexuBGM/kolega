@@ -18,7 +18,6 @@ import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fake.ts";
 import { createModelLayer, defaultProviders } from "../models/layer.ts";
 import { ensureSampleModule, loadModuleSpec } from "../modules/store.ts";
-import { WHOLE_DOCUMENTS_TOKENS } from "./context.ts";
 import { fakeExtractor, type TextExtractor } from "./extract.ts";
 import { createDocumentService, type DocumentService } from "./service.ts";
 import { makeTextPdf } from "./test-pdf.ts";
@@ -388,25 +387,6 @@ describe("документи на колега", () => {
     const left = await database.db.select({ id: documentsTable.id }).from(documentsTable);
     expect(left.map((row) => row.id)).toEqual([coachDocument]);
     expect(await readdir(dir)).toEqual([coachDocument]);
-  });
-
-  it("документи над 50K tokens: съдържанието не влиза в контекста, а името и указанието влизат", async () => {
-    // Всяка страница е малко над половината от границата: първият влиза цял, вторият не.
-    const half = "дума ".repeat(Math.ceil((WHOLE_DOCUMENTS_TOKENS * 3) / 5 / 2) + 10);
-    const pages = (marker: string) => [`${marker} ${half}`];
-    const extractor: TextExtractor = async (input) =>
-      pages(input.name === "malak.txt" ? "МАЛЪК" : "ГОЛЯМ");
-    const { app, calls, documents } = appWith({ colleague: ["Добре."] }, extractor);
-    await uploaded(app, "malak.txt", new TextEncoder().encode("1"), coachId);
-    await uploaded(app, "golyam.txt", new TextEncoder().encode("2"), coachId);
-    await documents.idle();
-
-    await send(app, "Треньор, какво пише в документите?");
-    const system = systemOf(calls.colleague[0]);
-    expect(system).toContain("МАЛЪК");
-    expect(system).not.toContain("ГОЛЯМ");
-    expect(system).toContain("Твърде големи са, за да ги прочетеш цели");
-    expect(system).toContain("„golyam.txt“");
   });
 
   it("тяло над 50 MB се отказва с 413, преди файлът да се прочете", async () => {

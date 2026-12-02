@@ -14,6 +14,7 @@ import {
 } from "@kolega/shared";
 import { and, desc, eq, isNotNull, isNull, lt, ne } from "drizzle-orm";
 import { z } from "zod";
+import { openBuild } from "../builder/builder.ts";
 import { runAgent } from "../chat/agent.ts";
 import { addMessage, listMessages } from "../chat/store.ts";
 import type { Db } from "../db/client.ts";
@@ -21,8 +22,10 @@ import { chatMessages, documents } from "../db/schema.ts";
 import { t } from "../i18n/bg.ts";
 import type { ModelLayer } from "../models/layer.ts";
 import { type CatalogueEntry, listCatalogue } from "../modules/store.ts";
+import type { Embedder } from "./embeddings.ts";
 import type { TextExtractor } from "./extract.ts";
 import { checkUpload, formatOf, mimeOf } from "./formats.ts";
+import { indexDocument } from "./search.ts";
 
 type Row = typeof documents.$inferSelect;
 
@@ -38,6 +41,8 @@ export type DocumentDeps = {
   /** Папката с файловете. */
   dir: string;
   extractor: TextExtractor;
+  /** Embedding моделът за търсенето в големите документи (#70). Без него се търси само по думи. */
+  embedder?: Embedder | null;
   now: () => Date;
 };
 
@@ -103,8 +108,11 @@ export function createDocumentService(deps: DocumentDeps) {
     await rm(fileOf(row.id), { force: true });
   }
 
-  /** Обработката на заден план. Колегата казва в чата, когато е готов или не е успял. */
-  function process(row: Row, colleague: ChatColleague) {
+  /**
+   * Обработката на заден план: текстът и частите за търсенето. Колегата (или строителят
+   * за документ от строене) казва в чата, когато е готов или не е успял.
+   */
+  function process(row: Row, colleague: ChatColleague | null) {
     const job = (async () => {
       try {
         const pages = await deps.extractor({
@@ -117,8 +125,13 @@ export function createDocumentService(deps: DocumentDeps) {
           await say(row, t.documents.tooManyPages(row.name), colleague);
           return;
         }
+        await indexDocument(db, deps.embedder ?? null, row, pages);
         await update(row.id, { status: "ready", pages });
-        await say(row, t.documents.ready(row.name), colleague);
+        await say(
+          row,
+          row.buildId ? t.documents.readyForBuild(row.name) : t.documents.ready(row.name),
+          colleague,
+        );
       } catch (error) {
         console.error(`Документът „${row.name}“ не можа да се обработи:`, error);
         await update(row.id, { status: "failed" }).catch(() => {});
@@ -187,6 +200,8 @@ export function createDocumentService(deps: DocumentDeps) {
   }
 
   return {
+    embedder: deps.embedder ?? null,
+
     async upload(
       ownerId: string,
       input: {
@@ -210,6 +225,11 @@ export function createDocumentService(deps: DocumentDeps) {
         return { ok: false, error: "unknown-colleague" };
       }
 
+      // Докато строителят пише спецификацията, документ от главния чат е за новия колега (#70).
+      const build =
+        target === null && place.chat === null ? await openBuild(db, ownerId) : undefined;
+      const buildId = build?.state === "open" ? build.id : null;
+
       const id = randomUUID();
       await mkdir(deps.dir, { recursive: true });
       await writeFile(fileOf(id), input.bytes);
@@ -225,14 +245,23 @@ export function createDocumentService(deps: DocumentDeps) {
           sha256: createHash("sha256").update(input.bytes).digest("hex"),
           status: "awaiting",
           chat: place.chat,
+          buildId,
         })
         .returning();
       const created = row as Row;
       const messages = [
         await addMessage(db, ownerId, "user", t.documents.attached(input.name), {
           chat: place.chat,
+          ...(buildId === null ? {} : { buildId }),
         }),
       ];
+
+      if (buildId !== null) {
+        const started = await update(id, { status: "processing" });
+        messages.push(await say(created, t.documents.receivedForBuild(input.name), null));
+        process(started, null);
+        return { ok: true, response: { messages, document: info(started, null) } };
+      }
 
       if (target === null) {
         if (catalogue.length === 0) {
@@ -438,6 +467,10 @@ export function createDocumentService(deps: DocumentDeps) {
     async resume(): Promise<void> {
       const rows = await db.select().from(documents).where(eq(documents.status, "processing"));
       for (const row of rows) {
+        if (row.moduleId === null && row.buildId !== null) {
+          process(row, null);
+          continue;
+        }
         const colleague = await colleagueOf(row.ownerId, row.moduleId);
         if (colleague) {
           process(row, colleague);

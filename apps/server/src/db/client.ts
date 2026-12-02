@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { sql } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
@@ -45,13 +46,15 @@ export async function openDatabase(url: string): Promise<Database> {
 
   if (url.startsWith(PGLITE_PREFIX)) {
     const target = url.slice(PGLITE_PREFIX.length);
+    // pgvector е за търсенето в документите (#70).
+    const extensions = { vector };
     let client: PGlite;
     if (target === "memory") {
-      client = new PGlite();
+      client = new PGlite({ extensions });
     } else {
       const dataDir = resolve(target);
       await mkdir(dataDir, { recursive: true });
-      client = new PGlite(dataDir);
+      client = new PGlite(dataDir, { extensions });
     }
     await client.waitReady;
     const db = drizzlePglite(client, { schema });

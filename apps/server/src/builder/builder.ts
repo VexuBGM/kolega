@@ -7,7 +7,10 @@ import { RETURN_TOOL, returnTool } from "../chat/colleagues.ts";
 import { loadVoice } from "../chat/kolega.ts";
 import type { ReplyDetails } from "../chat/store.ts";
 import type { Db } from "../db/client.ts";
-import { builds, chatMessages, type SpecDraft } from "../db/schema.ts";
+import { builds, chatMessages, documents, type SpecDraft } from "../db/schema.ts";
+import { documentContext, withDocuments } from "../documents/context.ts";
+import type { Embedder } from "../documents/embeddings.ts";
+import { documentTools } from "../documents/search.ts";
 import { t } from "../i18n/bg.ts";
 import { listFacts } from "../memory/store.ts";
 import type { ModelLayer } from "../models/layer.ts";
@@ -28,6 +31,7 @@ export type BuilderContext = {
   catalogue: CatalogueEntry[];
   emit: (event: ChatStreamEvent) => Promise<void>;
   onUsage?: ((role: ModelRole, usage: AgentUsage) => void) | undefined;
+  embedder?: Embedder | null | undefined;
 };
 
 /** Отговор за записване в чата. */
@@ -225,6 +229,11 @@ async function tag(ctx: BuilderContext, message: ChatMessage, build: Build) {
 async function accept(ctx: BuilderContext, build: Build): Promise<BuildReply> {
   const markdown = renderModuleSpec(build.spec);
   const loaded = await loadModuleSpec(ctx.db, { ownerId: ctx.ownerId, markdown });
+  // Документите, които строителят е чел, остават като данни на новия колега (#70).
+  await ctx.db
+    .update(documents)
+    .set({ moduleId: loaded.moduleId })
+    .where(and(eq(documents.ownerId, ctx.ownerId), eq(documents.buildId, build.id)));
   await saveBuild(ctx.db, build.id, { state: "done" });
   return {
     text: t.builder.done(loaded.spec.name, loaded.spec.description),
@@ -315,22 +324,32 @@ async function runBuilder(
     ...transcript.map((message) => ({ role: message.role, content: message.text })),
   ];
 
+  // Документите, дадени по време на строенето: строителят ги чете като колега (#70).
+  const scope = { ownerId: ctx.ownerId, buildId: build.id };
+  const given = await documentContext(ctx.db, scope);
+  if (given.search) {
+    Object.assign(tools, documentTools(ctx.db, ctx.embedder ?? null, scope));
+  }
+
   const pending: Promise<void>[] = [];
   let announced = false;
   const reply = await runAgent({
     model: ctx.models.modelFor("builder"),
-    instructions: t.builder.instructions({
-      voice: await loadVoice(ctx.db, ctx.ownerId),
-      // Кратката памет за потребителя: общата памет на KOLEGA, само за четене.
-      memory: (await listFacts(ctx.db, { ownerId: ctx.ownerId, moduleId: null })).map(
-        (fact) => fact.text,
-      ),
-      request: build.request,
-      detail: t.builder.detailLevels[detail],
-      questionsLeft: Math.max(0, rounds - questionsAsked(transcript)),
-      spec: JSON.stringify(build.spec, null, 2),
-      proposed: build.proposed,
-    }),
+    instructions: withDocuments(
+      t.builder.instructions({
+        voice: await loadVoice(ctx.db, ctx.ownerId),
+        // Кратката памет за потребителя: общата памет на KOLEGA, само за четене.
+        memory: (await listFacts(ctx.db, { ownerId: ctx.ownerId, moduleId: null })).map(
+          (fact) => fact.text,
+        ),
+        request: build.request,
+        detail: t.builder.detailLevels[detail],
+        questionsLeft: Math.max(0, rounds - questionsAsked(transcript)),
+        spec: JSON.stringify(build.spec, null, 2),
+        proposed: build.proposed,
+      }),
+      given.text,
+    ),
     messages,
     tools,
     onTextDelta: (text) => {

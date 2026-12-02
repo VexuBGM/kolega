@@ -41,7 +41,16 @@ export function createApp(deps: {
   });
 
   const now = deps.now ?? (() => new Date());
-  app.route("/api/chat", chatRoutes({ db: deps.db, models, now, documents: deps.documents }));
+  app.route(
+    "/api/chat",
+    chatRoutes({
+      db: deps.db,
+      models,
+      now,
+      documents: deps.documents,
+      embedder: deps.documents?.embedder ?? null,
+    }),
+  );
   app.route("/api/memory", memoryRoutes({ db: deps.db }));
   app.route(
     "/api/modules",
