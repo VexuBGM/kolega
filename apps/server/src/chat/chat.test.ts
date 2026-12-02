@@ -1,6 +1,7 @@
 import type { ChatHistoryResponse, ChatStreamEvent } from "@kolega/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
+import { BUILD_TOOL } from "../builder/names.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import { chatMessages, userSettings } from "../db/schema.ts";
@@ -250,11 +251,14 @@ describe("чат с KOLEGA", () => {
       expect(system).not.toContain("Говори на шега.");
     });
 
-    it("KOLEGA отговаря сам: само с tool-а за паметта и без принудително извикване", async () => {
+    it("KOLEGA отговаря сам: само с tools за паметта и строенето, без принудително извикване", async () => {
       const { app, calls } = appWith(["Здрасти!"]);
       await events(await send(app, "Здравей"));
 
-      expect((calls[0]?.options.tools ?? []).map((tool) => tool.name)).toEqual([REMEMBER_TOOL]);
+      expect((calls[0]?.options.tools ?? []).map((tool) => tool.name)).toEqual([
+        REMEMBER_TOOL,
+        BUILD_TOOL,
+      ]);
       expect(calls[0]?.options.toolChoice?.type ?? "auto").toBe("auto");
     });
   });
