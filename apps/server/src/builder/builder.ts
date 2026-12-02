@@ -1,0 +1,391 @@
+import type { ChatMessage, ChatStreamEvent, ModelRole } from "@kolega/shared";
+import type { ModelMessage } from "ai";
+import { and, desc, eq, ne } from "drizzle-orm";
+import { z } from "zod";
+import { type AgentTool, type AgentUsage, runAgent } from "../chat/agent.ts";
+import { RETURN_TOOL, returnTool } from "../chat/colleagues.ts";
+import { loadVoice } from "../chat/kolega.ts";
+import type { ReplyDetails } from "../chat/store.ts";
+import type { Db } from "../db/client.ts";
+import { builds, chatMessages, type SpecDraft } from "../db/schema.ts";
+import { t } from "../i18n/bg.ts";
+import type { ModelLayer } from "../models/layer.ts";
+import { type ModuleSpec, parseModuleSpec, renderModuleSpec, SpecError } from "../modules/spec.ts";
+import { type CatalogueEntry, loadModuleSpec } from "../modules/store.ts";
+import { BUILD_TOOL, BUILDER, FINISH_TOOL, RESUME_TOOL, UPDATE_TOOL } from "./names.ts";
+
+export type Build = typeof builds.$inferSelect;
+type Detail = NonNullable<Build["detail"]>;
+
+/** Всичко, което строителят получава от хода в чата. */
+export type BuilderContext = {
+  db: Db;
+  models: ModelLayer;
+  ownerId: string;
+  /** Целият разговор, със съобщенията от строенето. */
+  history: ChatMessage[];
+  catalogue: CatalogueEntry[];
+  emit: (event: ChatStreamEvent) => Promise<void>;
+  onUsage?: ((role: ModelRole, usage: AgentUsage) => void) | undefined;
+};
+
+/** Отговор за записване в чата. */
+export type BuildReply = { text: string; details: ReplyDetails };
+
+/** Частите на спецификацията, които строителят пълни, по реда в резюмето. */
+const PARTS = ["name", "description", "purposes", "recordTypes", "instructions", "panel"] as const;
+
+/** Колко рунда въпроси има строителят при всяка подробност. */
+const ROUNDS: Record<Detail, number> = { detailed: 8, medium: 4, short: 2, auto: 0 };
+const DETAILS: Detail[] = ["detailed", "medium", "short", "auto"];
+
+/** Колко пъти строителят може да предаде невалидна спецификация, преди да се откажем. */
+export const MAX_SPEC_ATTEMPTS = 3;
+
+/** Изричното „да“ на потребителя: само такова съобщение пуска строенето. */
+const YES = /^\s*(да|добре|ок|окей|давай|дай|става|хайде|може|разбира се|yes|ok)(?![\p{L}\p{N}])/iu;
+
+/** Разговорът без съобщенията от строенето: това е, което виждат KOLEGA и колегите. */
+export function withoutBuilds(history: ChatMessage[]): ChatMessage[] {
+  return history.filter((message) => message.buildId === undefined);
+}
+
+/** Последното недовършено строене на собственика. */
+export async function openBuild(db: Db, ownerId: string): Promise<Build | undefined> {
+  const [row] = await db
+    .select()
+    .from(builds)
+    .where(and(eq(builds.ownerId, ownerId), ne(builds.state, "done")))
+    .orderBy(desc(builds.id))
+    .limit(1);
+  return row;
+}
+
+async function saveBuild(db: Db, id: number, change: Partial<Build>) {
+  await db.update(builds).set(change).where(eq(builds.id, id));
+}
+
+/** Какво още знае KOLEGA, когато има чернова. */
+export function kolegaBuildNote(build: Build | undefined): string {
+  return build?.state === "paused" ? t.builder.draftNote(build.request) : "";
+}
+
+/** Tools на KOLEGA за строенето: нов колега и продължаване на чернова. */
+export function kolegaBuildTools(
+  ctx: BuilderContext,
+  build: Build | undefined,
+): Record<string, AgentTool> {
+  const lastUser = ctx.history.findLast((message) => message.role === "user");
+  const tools: Record<string, AgentTool> = {
+    [BUILD_TOOL]: {
+      description: t.builder.buildTool,
+      inputSchema: z.strictObject({
+        request: z.string().trim().min(1).max(500),
+        name: z.string().trim().min(1).max(60),
+      }),
+      final: true,
+      execute: async (input: { request: string; name: string }) => {
+        if (!YES.test(lastUser?.text ?? "")) {
+          throw new Error(t.builder.notAgreed);
+        }
+        const existing = ctx.catalogue.find(
+          (entry) => entry.name.toLowerCase() === input.name.toLowerCase(),
+        );
+        if (existing) {
+          throw new Error(t.builder.exists(existing.name));
+        }
+        return { ok: true };
+      },
+    },
+  };
+  if (build?.state === "paused") {
+    tools[RESUME_TOOL] = {
+      description: t.builder.resumeTool,
+      inputSchema: z.strictObject({}),
+      final: true,
+      execute: async () => ({ ok: true }),
+    };
+  }
+  return tools;
+}
+
+/** Последното съобщение на строителя в това строене. */
+function lastBuilderMessage(ctx: BuilderContext, build: Build): ChatMessage | undefined {
+  return ctx.history.findLast(
+    (message) => message.buildId === build.id && message.role === "assistant",
+  );
+}
+
+/**
+ * След KOLEGA: ако е извикал tool за строене, започва ново строене с въпроса колко подробно
+ * да се пита или продължава черновата от същия въпрос.
+ */
+export async function afterKolega(
+  ctx: BuilderContext,
+  final: { toolName: string; input: unknown } | undefined,
+  build: Build | undefined,
+): Promise<BuildReply | undefined> {
+  if (final?.toolName === BUILD_TOOL) {
+    const { request } = final.input as { request: string };
+    const [created] = await ctx.db
+      .insert(builds)
+      .values({ ownerId: ctx.ownerId, request, state: "open" })
+      .returning();
+    return detailQuestion((created as Build).id);
+  }
+  if (final?.toolName === RESUME_TOOL && build) {
+    await saveBuild(ctx.db, build.id, { state: "open" });
+    const last = lastBuilderMessage(ctx, build);
+    if (!last) {
+      return detailQuestion(build.id);
+    }
+    return {
+      text: last.text,
+      details: { buildId: build.id, ...(last.choices ? { choices: last.choices } : {}) },
+    };
+  }
+  return undefined;
+}
+
+function detailQuestion(buildId: number): BuildReply {
+  return {
+    text: t.builder.detailQuestion,
+    details: { buildId, choices: [...t.builder.detailChoices] },
+  };
+}
+
+function normalized(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/[.!„“"]/g, "");
+}
+
+function sameChoices(a: string[] | undefined, b: readonly string[]): boolean {
+  return a !== undefined && a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+/**
+ * Ход, докато строителят води разговора. Връща `undefined`, ако съобщението не е за
+ * строенето: черновата остава, а отговаря KOLEGA.
+ */
+export async function continueBuild(
+  ctx: BuilderContext,
+  build: Build,
+): Promise<BuildReply | undefined> {
+  const last = ctx.history.at(-1);
+  if (build.state !== "open" || last?.role !== "user") {
+    return undefined;
+  }
+  const previous = lastBuilderMessage(ctx, build);
+  const answer = normalized(last.text);
+
+  if (sameChoices(previous?.choices, [t.builder.accept, t.builder.fix])) {
+    if (answer === normalized(t.builder.accept)) {
+      await tag(ctx, last, build);
+      return accept(ctx, build);
+    }
+    if (answer === normalized(t.builder.fix)) {
+      await tag(ctx, last, build);
+      return { text: t.builder.whatToFix, details: { buildId: build.id } };
+    }
+  }
+  if (build.detail === null && sameChoices(previous?.choices, t.builder.detailChoices)) {
+    const index = t.builder.detailChoices.findIndex((choice) =>
+      answer.startsWith(normalized(choice)),
+    );
+    const detail = DETAILS[index];
+    if (detail) {
+      build.detail = detail;
+      await saveBuild(ctx.db, build.id, { detail });
+    }
+  }
+
+  const reply = await runBuilder(ctx, build, last);
+  if (reply === undefined) {
+    build.state = "paused";
+    await saveBuild(ctx.db, build.id, { state: "paused" });
+    return undefined;
+  }
+  await tag(ctx, last, build);
+  return reply;
+}
+
+/** Съобщението на потребителя става част от строенето: KOLEGA вече не го вижда. */
+async function tag(ctx: BuilderContext, message: ChatMessage, build: Build) {
+  await ctx.db
+    .update(chatMessages)
+    .set({ buildId: build.id })
+    .where(eq(chatMessages.id, message.id));
+  message.buildId = build.id;
+}
+
+/** „Изглежда добре“: колегата влиза в каталога, а KOLEGA получава само кратко резюме. */
+async function accept(ctx: BuilderContext, build: Build): Promise<BuildReply> {
+  const markdown = renderModuleSpec(build.spec);
+  const loaded = await loadModuleSpec(ctx.db, { ownerId: ctx.ownerId, markdown });
+  await saveBuild(ctx.db, build.id, { state: "done" });
+  return {
+    text: t.builder.done(loaded.spec.name, loaded.spec.description),
+    details: { colleague: null },
+  };
+}
+
+/** Колко рунда въпроси е задал вече строителят: различните му въпроси без бутони. */
+function questionsAsked(transcript: ChatMessage[]): number {
+  const own = new Set<string>([t.builder.whatToFix, t.builder.gaveUp]);
+  const questions = transcript.filter(
+    (message) => message.role === "assistant" && !message.choices && !own.has(message.text),
+  );
+  return new Set(questions.map((message) => message.text)).size;
+}
+
+const fieldInput = z.object({
+  name: z.string(),
+  type: z.string(),
+  required: z.boolean().optional(),
+  options: z.array(z.string()).optional(),
+});
+
+const updateInput = z.strictObject({
+  name: z.string().optional(),
+  description: z.string().optional(),
+  recordTypes: z.array(z.object({ name: z.string(), fields: z.array(fieldInput) })).optional(),
+  purposes: z.array(z.string()).optional(),
+  instructions: z.string().optional(),
+  panel: z.string().optional(),
+  proposed: z.array(z.enum(PARTS)).optional(),
+});
+
+/** Строителят в отделен контекст: неговите инструкции, черновата и само разговорът за строенето. */
+async function runBuilder(
+  ctx: BuilderContext,
+  build: Build,
+  last: ChatMessage,
+): Promise<BuildReply | undefined> {
+  const transcript = [
+    ...ctx.history.filter((message) => message.buildId === build.id),
+    ...(last.buildId === undefined ? [last] : []),
+  ];
+  const detail = build.detail ?? "unknown";
+  const rounds = build.detail === null ? ROUNDS.medium : ROUNDS[build.detail];
+  let failures = 0;
+  let gaveUp = false;
+
+  const tools: Record<string, AgentTool> = {
+    [UPDATE_TOOL]: {
+      description: t.builder.updateTool,
+      inputSchema: updateInput,
+      strict: false,
+      execute: async (input: z.infer<typeof updateInput>) => {
+        const { proposed = [], ...parts } = input;
+        const changed = Object.keys(parts);
+        build.spec = { ...build.spec, ...parts } as SpecDraft;
+        build.proposed = [
+          ...build.proposed.filter((part) => !changed.includes(part)),
+          ...proposed.filter((part) => changed.includes(part)),
+        ];
+        await saveBuild(ctx.db, build.id, { spec: build.spec, proposed: build.proposed });
+        return { ok: true };
+      },
+    },
+    [FINISH_TOOL]: {
+      description: t.builder.finishTool,
+      inputSchema: z.strictObject({}),
+      final: true,
+      execute: async () => {
+        const problem = checkSpec(build.spec, ctx.catalogue);
+        if (problem === undefined) {
+          return { ok: true };
+        }
+        failures += 1;
+        if (failures >= MAX_SPEC_ATTEMPTS) {
+          gaveUp = true;
+          return { ok: false };
+        }
+        throw new Error(problem);
+      },
+    },
+    [RETURN_TOOL]: returnTool(),
+  };
+
+  const messages: ModelMessage[] = [
+    { role: "user", content: t.builder.requestMessage(build.request) },
+    ...transcript.map((message) => ({ role: message.role, content: message.text })),
+  ];
+
+  const pending: Promise<void>[] = [];
+  let announced = false;
+  const reply = await runAgent({
+    model: ctx.models.modelFor("builder"),
+    instructions: t.builder.instructions({
+      voice: await loadVoice(ctx.db, ctx.ownerId),
+      request: build.request,
+      detail: t.builder.detailLevels[detail],
+      questionsLeft: Math.max(0, rounds - questionsAsked(transcript)),
+      spec: JSON.stringify(build.spec, null, 2),
+      proposed: build.proposed,
+    }),
+    messages,
+    tools,
+    onTextDelta: (text) => {
+      if (!announced) {
+        announced = true;
+        pending.push(ctx.emit({ type: "writer", colleague: BUILDER }));
+      }
+      pending.push(ctx.emit({ type: "text-delta", text }));
+    },
+  });
+  await Promise.all(pending);
+  ctx.onUsage?.("builder", reply.usage);
+
+  if (reply.final?.toolName === RETURN_TOOL) {
+    return undefined;
+  }
+  if (gaveUp) {
+    return { text: t.builder.gaveUp, details: { buildId: build.id } };
+  }
+  if (reply.final?.toolName === FINISH_TOOL) {
+    return {
+      text: summary(parseModuleSpec(renderModuleSpec(build.spec)), build.proposed),
+      details: { buildId: build.id, choices: [t.builder.accept, t.builder.fix] },
+    };
+  }
+  return { text: reply.text, details: { buildId: build.id } };
+}
+
+/** Проверката със Zod на цялата спецификация. Връща грешката с думи или нищо. */
+export function checkSpec(draft: SpecDraft, catalogue: CatalogueEntry[]): string | undefined {
+  try {
+    const spec = parseModuleSpec(renderModuleSpec(draft));
+    const taken = catalogue.find((entry) => entry.name.toLowerCase() === spec.name.toLowerCase());
+    return taken ? t.builder.nameTaken(taken.name) : undefined;
+  } catch (error) {
+    if (error instanceof SpecError) {
+      return error.message;
+    }
+    throw error;
+  }
+}
+
+/** Резюмето с прости думи, с отбелязано кое е решил строителят сам. */
+export function summary(spec: ModuleSpec, proposed: string[]): string {
+  const mark = (part: (typeof PARTS)[number]) =>
+    proposed.includes(part) ? t.builder.proposedMark : "";
+  return t.builder.summary({
+    name: spec.name,
+    why: spec.description,
+    purposes: spec.purposes,
+    records: spec.recordTypes.map(
+      (type) => `${type.name}: ${type.fields.map((field) => field.name).join(", ")}`,
+    ),
+    panel: spec.panel,
+    marks: {
+      name: mark("name"),
+      why: mark("description"),
+      purposes: mark("purposes"),
+      records: mark("recordTypes"),
+      panel: mark("panel"),
+    },
+  });
+}

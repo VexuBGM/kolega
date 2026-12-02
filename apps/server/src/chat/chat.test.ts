@@ -249,11 +249,11 @@ describe("чат с KOLEGA", () => {
       expect(system).not.toContain("Говори на шега.");
     });
 
-    it("KOLEGA отговаря сам: без tools и без принудително извикване", async () => {
+    it("KOLEGA отговаря сам: само с tool-а за строене и без принудително извикване", async () => {
       const { app, calls } = appWith(["Здрасти!"]);
       await events(await send(app, "Здравей"));
 
-      expect(calls[0]?.options.tools ?? []).toEqual([]);
+      expect((calls[0]?.options.tools ?? []).map((tool) => tool.name)).toEqual(["build_module"]);
       expect(calls[0]?.options.toolChoice?.type ?? "auto").toBe("auto");
     });
   });

@@ -1,6 +1,7 @@
 import type { ChatHistoryResponse, ChatStreamEvent } from "@kolega/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
+import { BUILD_TOOL } from "../builder/names.ts";
 import { openDataEntry } from "../data/entry.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
@@ -304,7 +305,7 @@ describe("колега в чата", () => {
       expect(done(list)).toMatchObject({ text: "Столицата на Франция е Париж.", colleague: null });
       expect(list).toContainEqual({ type: "writer", colleague: null });
       // Върналият разговора колега не се предлага пак за същото съобщение.
-      expect(toolNames(calls.kolega[0])).toEqual([]);
+      expect(toolNames(calls.kolega[0])).toEqual([BUILD_TOOL]);
 
       // Разговорът остава при KOLEGA и за следващото съобщение.
       expect(done(await send(app, "а на Италия?"))).toMatchObject({ colleague: null });
@@ -320,7 +321,7 @@ describe("колега в чата", () => {
       await send(app, "KOLEGA, а ти?");
 
       expect(toolNames(calls.colleague[0])).toContain(RETURN_TOOL);
-      expect(toolNames(calls.kolega[0])).toEqual([HANDOFF_TOOL]);
+      expect(toolNames(calls.kolega[0])).toEqual([HANDOFF_TOOL, BUILD_TOOL]);
     });
   });
 
@@ -435,7 +436,7 @@ describe("колега в чата", () => {
       expect(system).toContain("Финанси: Пази сметка на разходите ти.");
       expect(system).not.toContain(COACH_INSTRUCTIONS);
       expect(system).not.toContain(FINANCES_INSTRUCTIONS);
-      expect(toolNames(calls.kolega[0])).toEqual([HANDOFF_TOOL]);
+      expect(toolNames(calls.kolega[0])).toEqual([HANDOFF_TOOL, BUILD_TOOL]);
       // И в самия tool няма нищо от типовете записи на колегите.
       const tools = JSON.stringify(calls.kolega[0]?.options.tools);
       expect(tools).not.toContain("тренировка");
