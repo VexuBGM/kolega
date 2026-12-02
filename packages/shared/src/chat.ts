@@ -13,6 +13,8 @@ export type ChatMessage = {
   colleague?: ChatColleague | null;
   /** Имена на колеги, между които KOLEGA пита потребителя да избере (бутони). */
   choices?: string[];
+  /** Строенето на колега, към което е съобщението (разговорът със строителя). */
+  buildId?: number;
   /** Момент на записване във формат ISO 8601. */
   createdAt: string;
 };

@@ -1,5 +1,6 @@
 import type { ChatColleague, ChatMessage } from "@kolega/shared";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { BUILDER } from "../builder/names.ts";
 import type { Db } from "../db/client.ts";
 import { chatMessages, modules } from "../db/schema.ts";
 import { INTRO_MESSAGE } from "./kolega.ts";
@@ -14,8 +15,11 @@ function toMessage(row: Row, colleagueName: string | null): ChatMessage {
     colleague:
       row.moduleId !== null && colleagueName !== null
         ? { id: row.moduleId, name: colleagueName }
-        : null,
+        : row.buildId !== null && row.role === "assistant"
+          ? BUILDER
+          : null,
     ...(row.choices ? { choices: row.choices } : {}),
+    ...(row.buildId !== null ? { buildId: row.buildId } : {}),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -50,6 +54,8 @@ export type ReplyDetails = {
   choices?: string[];
   /** Отделният чат на колега, в който е съобщението. Без него е главният чат. */
   chat?: string | null;
+  /** Съобщението е от разговора за строене на колега. */
+  buildId?: number;
 };
 
 export async function addMessage(
@@ -68,6 +74,7 @@ export async function addMessage(
       moduleId: details.colleague?.id ?? null,
       choices: details.choices ?? null,
       chatModuleId: details.chat ?? null,
+      buildId: details.buildId ?? null,
     })
     .returning();
   return toMessage(rows[0] as Row, details.colleague?.name ?? null);

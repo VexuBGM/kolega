@@ -1,5 +1,14 @@
 import type { ChatColleague, ChatMessage, ChatStreamEvent, ModelRole } from "@kolega/shared";
 import type { ModelMessage } from "ai";
+import {
+  afterKolega,
+  type BuilderContext,
+  continueBuild,
+  kolegaBuildNote,
+  kolegaBuildTools,
+  openBuild,
+  withoutBuilds,
+} from "../builder/builder.ts";
 import { openDataEntry } from "../data/entry.ts";
 import type { Db } from "../db/client.ts";
 import { t } from "../i18n/bg.ts";
@@ -74,12 +83,25 @@ export async function runTurn(
 ): Promise<TurnResult> {
   const emit = options.emit ?? (async () => {});
   const chat = options.chat ?? null;
-  const [history, catalogue, models] = await Promise.all([
+  const [all, catalogue, build, models] = await Promise.all([
     listMessages(deps.db, ownerId, chat),
     listCatalogue(deps.db, ownerId),
+    // Строенето е само в главния чат, не в отделния чат на колега.
+    chat === null ? openBuild(deps.db, ownerId) : undefined,
     // Изборът от настройките важи от следващия ход.
     modelsOf(deps.db, deps.models, ownerId),
   ]);
+  // Строителят е в същия чат, но разговорът с него не влиза в контекста на KOLEGA и колегите.
+  const builder: BuilderContext = {
+    ...deps,
+    models,
+    ownerId,
+    history: all,
+    catalogue,
+    emit,
+    onUsage: options.onUsage,
+  };
+  const history = withoutBuilds(all);
   const saved: ChatMessage[] = [];
   /** Казаното преди предаване. Записва се чак с отговора, за да може неуспешен ход да се опита пак. */
   const kept: { text: string; colleague: ChatColleague | null }[] = [];
@@ -151,20 +173,33 @@ export async function runTurn(
     }
   }
 
+  if (build) {
+    const answer = await continueBuild(builder, build);
+    if (answer) {
+      return finish(answer.text, answer.details);
+    }
+  }
+
   while (true) {
     if (active === null) {
       kolegaTook = true;
       const offered = catalogue.filter((entry) => !took.has(entry.moduleId));
       const memory = await openMemory(deps.db, { ownerId, moduleId: null });
       const reply = await run("kolega", null, {
-        instructions: memory.instructions(
-          kolegaInstructions(await loadVoice(deps.db, ownerId), catalogue),
-        ),
+        instructions:
+          memory.instructions(kolegaInstructions(await loadVoice(deps.db, ownerId), catalogue)) +
+          kolegaBuildNote(build),
         tools: {
           ...(offered.length > 0 ? { [HANDOFF_TOOL]: handoffTool(offered) } : {}),
           ...memory.tools,
+          ...kolegaBuildTools(builder, build),
         },
       });
+      const building = await afterKolega(builder, reply.final, build);
+      if (building) {
+        keep(reply.text, null);
+        return finish(building.text, building.details);
+      }
       if (reply.final?.toolName !== HANDOFF_TOOL) {
         return finish(reply.text, { colleague: null });
       }

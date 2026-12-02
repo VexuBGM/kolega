@@ -18,6 +18,8 @@ export const chatMessages = pgTable(
     choices: jsonb("choices").$type<string[]>(),
     /** Отделният чат на колега, в който е съобщението (#67). Празно значи главният чат. */
     chatModuleId: text("chat_module_id"),
+    /** Строенето, към което е съобщението. Такива съобщения не влизат в контекста на KOLEGA. */
+    buildId: integer("build_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("chat_messages_owner_idx").on(table.ownerId, table.id)],

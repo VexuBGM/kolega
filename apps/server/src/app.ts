@@ -38,11 +38,11 @@ export function createApp(deps: {
 
   const now = deps.now ?? (() => new Date());
   app.route("/api/chat", chatRoutes({ db: deps.db, models, now }));
+  app.route("/api/memory", memoryRoutes({ db: deps.db }));
   app.route(
     "/api/modules",
     moduleRoutes({ db: deps.db, buildPanel: deps.buildPanel ?? buildPanel }),
   );
-  app.route("/api/memory", memoryRoutes({ db: deps.db }));
   app.route("/api/settings/models", modelSettingsRoutes({ db: deps.db, models }));
   app.route("/api/trash", trashRoutes({ db: deps.db, now }));
 
