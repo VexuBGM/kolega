@@ -68,8 +68,8 @@ test("docker compose up дава работещо приложение, коет
   let intro = "";
 
   await test.step("образът се събира и `docker compose up` тръгва на чиста машина", () => {
-    compose("build");
-    compose("up", "--detach", "--wait");
+    compose("build", "app");
+    compose("up", "--detach", "--wait", "app", "db");
   });
 
   await test.step("приложението е на един порт, а базата не се вижда отвън", () => {
@@ -161,7 +161,7 @@ test("docker compose up дава работещо приложение, коет
     compose("down");
     await expect(page.request.get("/api/health")).rejects.toThrow();
 
-    compose("up", "--detach", "--wait");
+    compose("up", "--detach", "--wait", "app", "db");
     await page.goto("/");
 
     await expect(messages(page)).toHaveCount(3);

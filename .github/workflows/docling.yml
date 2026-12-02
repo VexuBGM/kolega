@@ -7,6 +7,7 @@ on:
     paths:
       - "apps/server/src/documents/**"
       - "docker-compose.yml"
+      - "docker/docling/**"
       - ".github/workflows/docling.yml"
   workflow_dispatch:
 
@@ -33,12 +34,16 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Образът от docker/docling/Dockerfile: официалният и моделът за OCR на кирилица.
+      - name: Строене на Docling
+        run: |
+          touch "$KOLEGA_ENV_FILE"
+          docker compose build docling
       # Docling от docker-compose.yml, с порт само към тази машина, за да го стигне тестът.
       - name: Пускане на Docling
         run: |
-          touch "$KOLEGA_ENV_FILE"
           printf 'services:\n  docling:\n    ports:\n      - "127.0.0.1:5001:5001"\n' > /tmp/docling-port.yml
-          docker compose -f docker-compose.yml -f /tmp/docling-port.yml up --detach docling
+          docker compose -f docker-compose.yml -f /tmp/docling-port.yml up --detach --no-build docling
       - name: Чакане Docling да е готов
         run: |
           for attempt in $(seq 1 120); do

@@ -29,7 +29,11 @@ services:
   # Вади текста от PDF, DOCX и снимки, с OCR за сканирани страници. Приложението не го чака:
   # документите се обработват на заден план, когато той е готов.
   docling:
-    image: ${KOLEGA_DOCLING_IMAGE:-quay.io/docling-project/docling-serve-cpu:latest}
+    # Официалният образ и моделът за OCR на кирилица (docker/docling/Dockerfile).
+    build:
+      context: docker/docling
+      args:
+        DOCLING_IMAGE: ${KOLEGA_DOCLING_IMAGE:-quay.io/docling-project/docling-serve-cpu:latest}
     restart: unless-stopped
     # 0 го спира, например в проверката на образа (docker/smoke.spec.ts), където не трябва.
     deploy:
