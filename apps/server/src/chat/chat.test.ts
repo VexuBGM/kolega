@@ -1,9 +1,11 @@
 import type { ChatHistoryResponse, ChatStreamEvent } from "@kolega/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
+import { BUILD_TOOL } from "../builder/names.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import { chatMessages, userSettings } from "../db/schema.ts";
+import { REMEMBER_TOOL } from "../memory/agent-memory.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeAnswer, type FakeCall } from "../models/fake.ts";
 import { createModelLayer } from "../models/layer.ts";
@@ -249,11 +251,14 @@ describe("чат с KOLEGA", () => {
       expect(system).not.toContain("Говори на шега.");
     });
 
-    it("KOLEGA отговаря сам: без tools и без принудително извикване", async () => {
+    it("KOLEGA отговаря сам: само с tools за паметта и строенето, без принудително извикване", async () => {
       const { app, calls } = appWith(["Здрасти!"]);
       await events(await send(app, "Здравей"));
 
-      expect(calls[0]?.options.tools ?? []).toEqual([]);
+      expect((calls[0]?.options.tools ?? []).map((tool) => tool.name)).toEqual([
+        REMEMBER_TOOL,
+        BUILD_TOOL,
+      ]);
       expect(calls[0]?.options.toolChoice?.type ?? "auto").toBe("auto");
     });
   });

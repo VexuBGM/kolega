@@ -1,10 +1,12 @@
 import type { ChatHistoryResponse, ChatStreamEvent } from "@kolega/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
+import { BUILD_TOOL } from "../builder/names.ts";
 import { openDataEntry } from "../data/entry.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import { chatMessages, records } from "../db/schema.ts";
+import { REMEMBER_TOOL } from "../memory/agent-memory.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fake.ts";
 import { createModelLayer } from "../models/layer.ts";
@@ -341,7 +343,13 @@ describe("въпрос към колега", () => {
       expect(call.options.prompt).toHaveLength(2);
       expect(JSON.stringify(call.options.prompt)).not.toContain("как върви седмицата ми");
     }
-    expect(toolNames(calls.kolega[0])).toEqual([HANDOFF_TOOL, ASK_TOOL, DESCRIBE_TOOL]);
+    expect(toolNames(calls.kolega[0])).toEqual([
+      HANDOFF_TOOL,
+      REMEMBER_TOOL,
+      BUILD_TOOL,
+      ASK_TOOL,
+      DESCRIBE_TOOL,
+    ]);
     expect(systemOf(calls.kolega[0])).toContain(ASK_TOOL);
   });
 
@@ -371,6 +379,7 @@ describe("въпрос към колега", () => {
         ASK_TOOL,
         DESCRIBE_TOOL,
         RETURN_TOOL,
+        REMEMBER_TOOL,
       ]);
       // Знае името и описанието на другия колега, но не инструкциите и типовете му.
       expect(systemOf(coach)).toContain("Финанси: Пази сметка на разходите ти.");
