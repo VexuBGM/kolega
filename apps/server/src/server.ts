@@ -1,3 +1,4 @@
+import { mkdir } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
@@ -33,7 +34,10 @@ export async function startServer(
     models: config.models,
     providers: defaultProviders({ anthropicApiKey: config.anthropicApiKey, local: config.local }),
   });
-  const app = createApp({ db: database.db, models });
+  if (config.documentsDir) {
+    await mkdir(config.documentsDir, { recursive: true });
+  }
+  const app = createApp({ db: database.db, models, webDir: config.webDir });
   const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
     const started = serve({ fetch: app.fetch, port: config.port }, () => resolve(started));
   });
