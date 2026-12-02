@@ -13,6 +13,7 @@ import { createModelLayer } from "../models/layer.ts";
 import { ensureSampleModule, loadModuleSpec } from "../modules/store.ts";
 import { ASK_TOOL, DESCRIBE_TOOL, MAX_ASKS } from "./ask.ts";
 import { HANDOFF_TOOL, RETURN_TOOL } from "./colleagues.ts";
+import { PROPOSE_TOOL } from "./proposals.ts";
 
 const ORGANIZER = `---
 name: Организатор
@@ -378,6 +379,8 @@ describe("въпрос към колега", () => {
         "list_goals",
         ASK_TOOL,
         DESCRIBE_TOOL,
+        // Предложение до друг колега (#66): само така се стига до чужди данни.
+        PROPOSE_TOOL,
         RETURN_TOOL,
         REMEMBER_TOOL,
       ]);

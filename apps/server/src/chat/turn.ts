@@ -30,6 +30,7 @@ import {
   returnTool,
 } from "./colleagues.ts";
 import { kolegaInstructions, loadVoice } from "./kolega.ts";
+import { createProposals, proposalNews } from "./proposals.ts";
 import { addMessage, listMessages, type ReplyDetails } from "./store.ts";
 
 export type TurnDeps = {
@@ -121,6 +122,8 @@ export async function runTurn(
     onAsked: (ask) => emit({ type: "asked", ask }),
     onUsage: options.onUsage,
   });
+  /** Предложенията за записи при други колеги в този ход (#66). */
+  const proposals = createProposals({ db: deps.db, ownerId, catalogue });
 
   const lastUser = history.findLast((message) => message.role === "user");
   const lastReply = history.findLast((message) => message.role === "assistant");
@@ -179,7 +182,8 @@ export async function runTurn(
       await emit({ type: "message", message });
     }
     const asks = chain.asks.length > 0 ? { asks: chain.asks } : {};
-    await emit({ type: "done", message: await save(text, { ...details, ...asks }) });
+    const reply = await proposals.attach(await save(text, { ...details, ...asks }));
+    await emit({ type: "done", message: reply });
     return { messages: saved };
   }
 
@@ -240,10 +244,11 @@ export async function runTurn(
     const colleague = { id: active.moduleId, name: active.name };
     const scope = { ownerId, moduleId: active.moduleId };
     // Инструкциите и tools на колегата се зареждат чак сега, при предаването.
-    const [current, entry, memory, documents] = await Promise.all([
+    const [current, entry, memory, news, documents] = await Promise.all([
       currentSpec(deps.db, scope),
       openDataEntry(deps.db, scope),
       openMemory(deps.db, scope),
+      proposalNews(deps.db, scope),
       documentContext(deps.db, scope),
     ]);
     if (!current) {
@@ -253,16 +258,21 @@ export async function runTurn(
     const reply = await run("colleague", colleague, {
       instructions: withDocuments(
         memory.instructions(colleagueInstructions(current.spec, { now: deps.now(), canReturn })) +
-          askInstructions(chain, active),
+          askInstructions(chain, active) +
+          proposals.instructions(active) +
+          news.instructions,
         documents,
       ),
       tools: {
         ...recordTools(entry, current.spec),
         ...askTools(chain, active),
+        ...proposals.tools(active),
         ...(canReturn ? { [RETURN_TOOL]: returnTool() } : {}),
         ...memory.tools,
       },
     });
+    // Съдбата на предложенията се казва само веднъж.
+    await news.seen();
     if (reply.final?.toolName !== RETURN_TOOL) {
       return finish(reply.text, { colleague });
     }
