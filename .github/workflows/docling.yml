@@ -53,4 +53,7 @@ jobs:
       - run: pnpm test:docling
       - name: Логът на Docling при грешка
         if: failure()
-        run: docker compose logs docling
+        run: |
+          docker compose logs docling
+          # Кои модели има в образа: Docling не тегли нови по време на работа.
+          docker compose exec -T docling sh -c 'find "$HOME/.cache/docling/models" -maxdepth 3' || true
