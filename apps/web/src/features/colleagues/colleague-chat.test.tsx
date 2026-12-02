@@ -30,10 +30,12 @@ describe("отделният чат на колегата", () => {
     expect(colleagueIdFromPath("/kolegi/m-1/chat")).toBeUndefined();
   });
 
-  it("се отваря от екрана с панела на колегата", async () => {
+  it("няма вход от заглавната лента на екрана с панела (#149)", async () => {
     render(<ColleagueScreen moduleId="m-1" load={async () => trainer} />);
-    const link = await screen.findByRole("link", { name: t.colleagues.openChatLabel("Треньор") });
-    expect(link.getAttribute("href")).toBe("/kolegi/m-1/chat");
+    await screen.findByRole("heading", { name: "Треньор" });
+    expect(screen.queryByRole("link", { name: /Отвори чата с/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Чат" })).toBeNull();
+    expect(document.querySelector('a[href="/kolegi/m-1/chat"]')).toBeNull();
   });
 
   it("говори със сървъра по адреса на колегата, не по главния", async () => {

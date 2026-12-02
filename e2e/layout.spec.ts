@@ -60,6 +60,18 @@ async function expectNoSidewaysScroll(page: Page) {
 const bar = (page: Page) => page.getByRole("button", { name: "Отвори чата" });
 const chatInput = (page: Page) => page.getByRole("textbox", { name: "Съобщение" });
 
+/** В заглавната лента на колегата няма горен бутон „Чат“ (#149). */
+async function expectNoTopChatButton(page: Page) {
+  const header = page
+    .locator("header")
+    .filter({ has: page.getByRole("heading", { level: 1, name: "Треньор" }) });
+  await expect(header).toBeVisible();
+  await expect(header.getByRole("link", { name: /Чат|Отвори чата с/ })).toHaveCount(0);
+  await expect(header.getByRole("button", { name: /Чат|Отвори чата/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Отвори чата с/ })).toHaveCount(0);
+  await expect(page.locator('a[href$="/chat"]')).toHaveCount(0);
+}
+
 test.describe("390 px", () => {
   test.use({ viewport: phone });
 
@@ -120,6 +132,11 @@ test.describe("390 px", () => {
     await page.keyboard.press("Escape");
     await expect(chatInput(page)).toBeHidden();
     expect(await scrollTop()).toBe(scrolled);
+  });
+
+  test("в заглавната лента на колегата няма бутон „Чат“", async ({ page }) => {
+    await openTrainer(page);
+    await expectNoTopChatButton(page);
   });
 
   test("от екрана на колегата до KOLEGA с едно докосване", async ({ page }) => {
@@ -192,6 +209,11 @@ test.describe("1280 px", () => {
     await page.reload();
     await expect(page.getByTestId("panel-frame")).toBeVisible();
     await expect.poll(width).toBe(before + 120);
+  });
+
+  test("в заглавната лента на колегата няма бутон „Чат“", async ({ page }) => {
+    await openTrainer(page);
+    await expectNoTopChatButton(page);
   });
 
   test("от екрана на колегата до KOLEGA с едно докосване", async ({ page }) => {
