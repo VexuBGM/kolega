@@ -74,6 +74,11 @@ export const bg = {
   proposal: {
     accept: "Приеми",
     decline: "Откажи",
+    /** Над картата в чата: кой на кого предлага запис (#66). */
+    label: (from: string, to: string) => `${from} предлага на ${to}`,
+    accepted: "Прието",
+    declined: "Отказано",
+    failed: "Не успях да запиша решението. Опитай пак.",
   },
   composer: {
     send: "Изпрати",

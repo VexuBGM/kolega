@@ -57,6 +57,13 @@
       "when": 1796197458363,
       "tag": "0007_chat_asks",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796198439899,
+      "tag": "0008_proposals",
+      "breakpoints": true
     }
   ]
 }

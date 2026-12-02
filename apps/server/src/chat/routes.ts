@@ -5,6 +5,7 @@ import { stream } from "hono/streaming";
 import { z } from "zod";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import { ToolCallError } from "./agent.ts";
+import { proposalRoutes } from "./proposal-routes.ts";
 import { addMessage, listMessages, openChat } from "./store.ts";
 import { runTurn, type TurnDeps } from "./turn.ts";
 
@@ -46,6 +47,8 @@ export function chatRoutes(deps: TurnDeps) {
       }
     });
   }
+
+  app.route("/proposals", proposalRoutes(deps, ownerId));
 
   app.get("/", async (c) => {
     const messages = await openChat(deps.db, ownerId);
