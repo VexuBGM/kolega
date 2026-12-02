@@ -19,6 +19,7 @@ import { openMemory } from "../memory/agent-memory.ts";
 import type { ModelLayer } from "../models/layer.ts";
 import { modelsOf } from "../models/settings.ts";
 import { type CatalogueEntry, currentSpec, listCatalogue } from "../modules/store.ts";
+import { buildPanel, type PanelBuilder } from "../panel/build.ts";
 import { type AgentResult, type AgentTool, type AgentUsage, runAgent } from "./agent.ts";
 import { askInstructions, askTools, createAskChain } from "./ask.ts";
 import { recordTools } from "./colleague-tools.ts";
@@ -42,6 +43,8 @@ export type TurnDeps = {
   now: () => Date;
   /** Embedding моделът за търсенето в големите документи. Без него се търси само по думи. */
   embedder?: Embedder | null;
+  /** Сборката на панела, която строителят ползва за новия колега. По подразбиране истинската. */
+  buildPanel?: PanelBuilder;
 };
 
 export type TurnResult = {
@@ -101,6 +104,7 @@ export async function runTurn(
   // Строителят е в същия чат, но разговорът с него не влиза в контекста на KOLEGA и колегите.
   const builder: BuilderContext = {
     ...deps,
+    buildPanel: deps.buildPanel ?? buildPanel,
     models,
     ownerId,
     history: all,

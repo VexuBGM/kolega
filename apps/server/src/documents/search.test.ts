@@ -115,7 +115,7 @@ describe("търсене в големи документи", () => {
 
   function appWith(
     pages: Record<string, string[]>,
-    answers: { colleague?: FakeReply[]; builder?: FakeReply[] } = {},
+    answers: { colleague?: FakeReply[]; builder?: FakeReply[]; codegen?: FakeReply[] } = {},
     embedder: Embedder | null = fakeEmbedder,
   ) {
     const calls = { colleague: [] as FakeCall[], builder: [] as FakeCall[] };
@@ -124,6 +124,7 @@ describe("търсене в големи документи", () => {
         ...DEFAULT_MODELS,
         colleague: { provider: "colleague", model: "colleague" },
         builder: { provider: "builder", model: "builder" },
+        codegen: { provider: "codegen", model: "codegen" },
       },
       providers: {
         colleague: createFakeProvider(
@@ -131,6 +132,7 @@ describe("търсене в големи документи", () => {
           { calls: calls.colleague },
         ),
         builder: createFakeProvider({ builder: answers.builder ?? [] }, { calls: calls.builder }),
+        codegen: createFakeProvider({ codegen: answers.codegen ?? [] }),
       },
     });
     const documents = createDocumentService({
@@ -141,7 +143,13 @@ describe("търсене в големи документи", () => {
       embedder,
       now: () => NOW,
     });
-    const app = createApp({ db: database.db, models, now: () => NOW, documents });
+    const app = createApp({
+      db: database.db,
+      models,
+      now: () => NOW,
+      documents,
+      buildPanel: async () => ({ ok: true, html: "<!doctype html>" }),
+    });
     return { app, calls, documents };
   }
 
@@ -388,6 +396,7 @@ describe("търсене в големи документи", () => {
       {
         builder: [{ toolCalls: [{ toolName: FINISH_TOOL, input: {} }] }],
         colleague: ["Добре."],
+        codegen: ["```tsx\nexport default function Panel() {\n  return <p>Учител</p>;\n}\n```"],
       },
     );
     const uploaded = await upload(app, "programa.pdf", null);
@@ -399,6 +408,8 @@ describe("търсене в големи документи", () => {
     expect(systemOf(calls.builder[0])).toContain("дроби, проценти и уравнения");
     expect(summary.choices).toEqual([t.builder.accept, t.builder.fix]);
 
+    // След резюмето е прегледът на панела (#63), а колегата се включва след него.
+    expect((await send(app, t.builder.accept)).text).toBe(t.builder.panelReady);
     const done = await send(app, t.builder.accept);
     expect(done.text).toContain("Учител");
     const [row] = await database.db

@@ -23,6 +23,8 @@ export const chatMessages = pgTable(
     asks: jsonb("asks").$type<ChatAsk[]>(),
     /** Строенето, към което е съобщението. Такива съобщения не влизат в контекста на KOLEGA. */
     buildId: integer("build_id"),
+    /** Прегледът на панела от строенето под съобщението: ключът на сборката му (#63). */
+    panelPreview: text("panel_preview"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("chat_messages_owner_idx").on(table.ownerId, table.id)],

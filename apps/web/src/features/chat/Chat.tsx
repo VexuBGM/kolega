@@ -6,6 +6,7 @@ import { Composer } from "@/components/chat/Composer";
 import { Button } from "@/components/ui/button";
 import { MessageText } from "@/features/documents/MessageText";
 import { useDocuments } from "@/features/documents/useDocuments";
+import { PanelPreview } from "@/features/panel/PanelPreview";
 import { t } from "@/i18n/bg";
 import { type ChatApi, chatApi } from "@/lib/chat-api";
 import { type DocumentsApi, documentsApi } from "@/lib/documents-api";
@@ -19,6 +20,8 @@ function Message(props: {
   streaming?: boolean;
   /** Кои колеги са питани за този отговор. */
   asks?: ChatAsk[] | undefined;
+  /** Прегледът на панела от строенето под съобщението (#63). */
+  preview?: { buildId: number; key: string } | undefined;
   proposals?: ChatMessage["proposals"];
 }) {
   const author = props.from === "user" ? undefined : (props.colleague?.name ?? t.chat.kolegaName);
@@ -33,6 +36,9 @@ function Message(props: {
       >
         <MessageText text={props.text} />
       </ChatBubble>
+      {props.preview && (
+        <PanelPreview buildId={props.preview.buildId} panelKey={props.preview.key} />
+      )}
       <ChatProposals proposals={props.proposals ?? []} />
     </li>
   );
@@ -187,6 +193,11 @@ export function Chat({
               text={message.text}
               colleague={message.colleague}
               asks={message.asks}
+              preview={
+                message.buildId !== undefined && message.panelPreview !== undefined
+                  ? { buildId: message.buildId, key: message.panelPreview }
+                  : undefined
+              }
               proposals={message.proposals}
             />
           ))}

@@ -1,0 +1,203 @@
+import { useState } from "react";
+import { useRecords, NumberCard, List, Button, Form } from "@kolega/panel";
+import type { ListItem } from "@kolega/panel";
+
+const CATEGORIES = [
+  "Храна",
+  "Сметки",
+  "Транспорт",
+  "Жилище",
+  "Здраве",
+  "Забавления",
+  "Дрехи",
+  "Подаръци",
+  "Други",
+] as const;
+
+const PAYMENT = ["В брой", "Карта", "Банков превод"] as const;
+
+type Expense = {
+  id: string;
+  description: string;
+  amount: number;
+  date: string;
+  category: string;
+};
+
+function pad(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
+function monthKey(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+}
+
+function formatDate(iso: string): string {
+  const parts = iso.slice(0, 10).split("-");
+  const y = parts[0];
+  const m = parts[1];
+  const d = parts[2];
+  if (y === undefined || m === undefined || d === undefined) return iso;
+  return `${d}.${m}.${y}`;
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function toNumber(v: unknown): number | null {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string") {
+    const n = Number(v.replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function toExpense(record: { id: string; fields: Record<string, unknown> }): Expense | null {
+  const f = record.fields;
+  const amount = toNumber(f["Сума"]);
+  const date = f["Дата"];
+  if (amount === null || typeof date !== "string") return null;
+  const description = f["Описание"];
+  const category = f["Категория"];
+  return {
+    id: record.id,
+    description: typeof description === "string" && description.trim() !== "" ? description : "Без описание",
+    amount,
+    date,
+    category: typeof category === "string" && category !== "" ? category : "Други",
+  };
+}
+
+export default function Panel() {
+  const [showForm, setShowForm] = useState(false);
+  const { data, error, loading } = useRecords({ type: "Разход" });
+
+  const records = data?.records ?? [];
+  const expenses: Expense[] = [];
+  for (const r of records) {
+    const e = toExpense(r);
+    if (e !== null) expenses.push(e);
+  }
+
+  const now = new Date();
+  const thisMonth = monthKey(now);
+  const prevMonth = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+
+  let total = 0;
+  let prevTotal = 0;
+  let countThisMonth = 0;
+  const byCategory = new Map<string, number>();
+
+  for (const e of expenses) {
+    const m = e.date.slice(0, 7);
+    if (m === thisMonth) {
+      total += e.amount;
+      countThisMonth += 1;
+      byCategory.set(e.category, (byCategory.get(e.category) ?? 0) + e.amount);
+    } else if (m === prevMonth) {
+      prevTotal += e.amount;
+    }
+  }
+
+  let note: string | undefined;
+  if (prevTotal > 0) {
+    const diff = round2(total - prevTotal);
+    const diffText = Math.abs(diff).toLocaleString("bg-BG");
+    note =
+      diff > 0
+        ? `+${diffText} лв. спрямо миналия месец`
+        : diff < 0
+          ? `−${diffText} лв. спрямо миналия месец`
+          : "Колкото миналия месец";
+  }
+
+  const categoryItems: ListItem[] = [...byCategory.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, sum]) => {
+      const share = total > 0 ? Math.round((sum / total) * 100) : 0;
+      return {
+        id: name,
+        title: name,
+        subtitle: `${share}% от месеца`,
+        value: round2(sum),
+        unit: "лв.",
+      };
+    });
+
+  const recentItems: ListItem[] = [...expenses]
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+    .slice(0, 10)
+    .map((e) => ({
+      id: e.id,
+      title: e.description,
+      subtitle: `${formatDate(e.date)} · ${e.category}`,
+      value: round2(e.amount),
+      unit: "лв.",
+    }));
+
+  const errorText = typeof error === "string" && error !== "" ? error : undefined;
+
+  return (
+    <main className="panel">
+      <div className="nums">
+        <NumberCard
+          label="Разходи този месец"
+          value={loading ? null : round2(total)}
+          unit="лв."
+          note={note}
+          testId="total-month"
+        />
+        <NumberCard
+          label="Записи този месец"
+          value={loading ? null : countThisMonth}
+          testId="count-month"
+        />
+      </div>
+
+      <div className="stack">
+        <Button
+          label={showForm ? "Скрий формата" : "+ Нов разход"}
+          variant={showForm ? "secondary" : "primary"}
+          onClick={() => setShowForm((s) => !s)}
+          testId="toggle-form"
+        />
+        {showForm && (
+          <Form
+            title="Нов разход"
+            type="Разход"
+            fields={[
+              { name: "Описание", label: "Описание", required: true, wide: true },
+              { name: "Сума", label: "Сума (лв.)", kind: "number", required: true },
+              { name: "Дата", label: "Дата", kind: "date", required: true, initial: "today" },
+              { name: "Категория", label: "Категория", kind: "select", options: CATEGORIES, required: true },
+              { name: "Начин на плащане", label: "Начин на плащане", kind: "select", options: PAYMENT },
+              { name: "Бележка", label: "Бележка", wide: true },
+            ]}
+            submitLabel="Запиши разхода"
+            onSaved={() => setShowForm(false)}
+            testId="expense-form"
+          />
+        )}
+      </div>
+
+      <div className="two">
+        <List
+          title="По категории този месец"
+          items={categoryItems}
+          empty={loading ? "Зареждам…" : "Още няма разходи този месец."}
+          error={errorText}
+          testId="by-category"
+        />
+        <List
+          title="Последни разходи"
+          items={recentItems}
+          empty={loading ? "Зареждам…" : "Още няма записани разходи."}
+          error={errorText}
+          testId="recent"
+        />
+      </div>
+    </main>
+  );
+}

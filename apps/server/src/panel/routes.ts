@@ -4,7 +4,7 @@ import {
   type PanelStatus,
   RECORDS_CHANGED_EVENT,
 } from "@kolega/shared";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { onRecordChange } from "../data/events.ts";
@@ -20,6 +20,21 @@ const loadRequest = z.strictObject({
   markdown: z.string().min(1),
   panelSource: z.string().min(1).optional(),
 });
+
+/**
+ * Събраният панел като отговор. CSP върви и като header, с `sandbox`: така кодът е в
+ * изолирана среда без мрежа дори ако адресът се отвори направо в браузъра.
+ * Същото важи за панела на колега и за прегледа на панела при строенето (#63).
+ */
+export function panelHtmlResponse(c: Context, html: string) {
+  c.header(
+    "Content-Security-Policy",
+    `sandbox allow-scripts; ${cspOf(html) ?? "default-src 'none'"}; frame-ancestors 'self'`,
+  );
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("Cache-Control", "no-cache");
+  return c.html(html);
+}
 
 function toStatus(panel: OpenedPanel): PanelStatus {
   return panel.status === "ready" ? { status: "ready", key: panel.key } : panel;
@@ -85,13 +100,7 @@ export function moduleRoutes(deps: { db: Db; buildPanel: PanelBuilder }) {
     if (panel.status === "error") {
       return c.text(panel.message, 422);
     }
-    c.header(
-      "Content-Security-Policy",
-      `sandbox allow-scripts; ${cspOf(panel.html) ?? "default-src 'none'"}; frame-ancestors 'self'`,
-    );
-    c.header("X-Content-Type-Options", "nosniff");
-    c.header("Cache-Control", "no-cache");
-    return c.html(panel.html);
+    return panelHtmlResponse(c, panel.html);
   });
 
   app.post("/:moduleId/panel/tools", async (c) => {
