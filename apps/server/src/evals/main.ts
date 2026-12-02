@@ -1,4 +1,5 @@
 import { loadConfig } from "../config.ts";
+import { runAskEval } from "./ask.ts";
 import { runBuilderEval } from "./builder.ts";
 import { runHandoffEval } from "./handoff.ts";
 import { fileLedger } from "./ledger.ts";
@@ -15,6 +16,7 @@ const results = [
   await runEvals(options),
   await runHandoffEval(options),
   await runBuilderEval(options),
+  await runAskEval(options),
 ];
 
 process.exitCode = results.some((result) => result.status === "failed") ? 1 : 0;
