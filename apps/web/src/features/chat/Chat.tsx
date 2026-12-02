@@ -6,6 +6,7 @@ import { Composer } from "@/components/chat/Composer";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n/bg";
 import { type ChatApi, chatApi } from "@/lib/chat-api";
+import { ChatProposals } from "./ChatProposals";
 
 function Message(props: {
   from: ChatMessage["role"];
@@ -15,6 +16,7 @@ function Message(props: {
   streaming?: boolean;
   /** Кои колеги са питани за този отговор. */
   asks?: ChatAsk[] | undefined;
+  proposals?: ChatMessage["proposals"];
 }) {
   const author = props.from === "user" ? undefined : (props.colleague?.name ?? t.chat.kolegaName);
   return (
@@ -28,6 +30,7 @@ function Message(props: {
       >
         {props.text}
       </ChatBubble>
+      <ChatProposals proposals={props.proposals ?? []} />
     </li>
   );
 }
@@ -164,6 +167,7 @@ export function Chat({ api = chatApi, title = t.chat.title }: { api?: ChatApi; t
               text={message.text}
               colleague={message.colleague}
               asks={message.asks}
+              proposals={message.proposals}
             />
           ))}
           {sending !== null && <Message from="user" text={sending} />}

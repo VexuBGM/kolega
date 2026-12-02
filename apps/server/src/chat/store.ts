@@ -4,6 +4,7 @@ import { BUILDER } from "../builder/names.ts";
 import type { Db } from "../db/client.ts";
 import { chatMessages, modules } from "../db/schema.ts";
 import { INTRO_MESSAGE } from "./kolega.ts";
+import { withProposals } from "./proposals.ts";
 
 type Row = typeof chatMessages.$inferSelect;
 
@@ -46,7 +47,11 @@ export async function listMessages(
       ),
     )
     .orderBy(asc(chatMessages.id));
-  return rows.map((row) => toMessage(row.message, row.colleagueName));
+  return withProposals(
+    db,
+    ownerId,
+    rows.map((row) => toMessage(row.message, row.colleagueName)),
+  );
 }
 
 /** Какво се знае за отговор освен текста: кой колега го е написал и какъв избор предлага. */

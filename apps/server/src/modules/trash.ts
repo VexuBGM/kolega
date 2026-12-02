@@ -9,6 +9,7 @@ import {
   memoryFacts,
   modules,
   moduleVersions,
+  proposals,
   recordChanges,
   records,
 } from "../db/schema.ts";
@@ -16,7 +17,8 @@ import {
 /**
  * Кошчето за колеги (#67). Изтритият колега остава с всичките си данни и може да се върне.
  * След `TRASH_DAYS` дни се трие завинаги: модулът, версиите, записите с историята им,
- * паметта му и съобщенията, които е писал или са в отделния му чат.
+ * паметта му, предложенията от и към него (#66) и съобщенията, които е писал или са
+ * в отделния му чат.
  */
 export const TRASH_DAYS = 30;
 
@@ -94,6 +96,10 @@ export async function purgeTrash(db: Db, now: Date): Promise<number> {
     await tx.delete(recordChanges).where(inArray(recordChanges.moduleId, ids));
     await tx.delete(records).where(inArray(records.moduleId, ids));
     await tx.delete(memoryFacts).where(inArray(memoryFacts.moduleId, ids));
+    // Предложенията от и към колегата (#66).
+    await tx
+      .delete(proposals)
+      .where(or(inArray(proposals.fromModuleId, ids), inArray(proposals.toModuleId, ids)));
     await tx
       .delete(chatMessages)
       .where(or(inArray(chatMessages.moduleId, ids), inArray(chatMessages.chatModuleId, ids)));

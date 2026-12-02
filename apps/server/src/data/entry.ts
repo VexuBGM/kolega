@@ -100,6 +100,12 @@ export type DataEntry = {
     input: { type: string; fields: Record<string, unknown>; goalId?: string | null },
     author: Author,
   ): Promise<StoredRecord>;
+  /** Проверява запис като `add`, без да пише. Хвърля `invalid_record` с всички проблеми. */
+  validate(input: {
+    type: string;
+    fields: Record<string, unknown>;
+    goalId?: string | null;
+  }): Promise<void>;
   get(id: string): Promise<StoredRecord>;
   list(query: ListQuery): Promise<ListResult>;
   /** Сменя само подадените полета. Стойност `null` маха полето. */
@@ -352,6 +358,10 @@ function createDataEntry(
       });
       changed(added.id, "create");
       return added;
+    },
+
+    async validate(input) {
+      await check(db, input.type, { fields: input.fields, goalId: input.goalId ?? null });
     },
 
     async get(id) {

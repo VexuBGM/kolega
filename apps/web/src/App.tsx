@@ -8,6 +8,7 @@ import { HealthStatus } from "@/features/health/HealthStatus";
 import { Home } from "@/features/home/Home";
 import { SETTINGS_PATH } from "@/features/layout/Screen";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
+import { PANEL_CATALOG_PATH, PanelCatalog } from "@/features/panel/PanelCatalog";
 import { Settings } from "@/features/settings/Settings";
 import { Showcase } from "@/features/showcase/Showcase";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
@@ -19,6 +20,9 @@ export const SHOWCASE_PATH = "/komponenti";
 export function App() {
   if (window.location.pathname === SHOWCASE_PATH) {
     return <Showcase />;
+  }
+  if (window.location.pathname === PANEL_CATALOG_PATH) {
+    return <PanelCatalog />;
   }
   const chatId = colleagueChatIdFromPath(window.location.pathname);
   if (chatId) {

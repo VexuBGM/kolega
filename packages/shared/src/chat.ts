@@ -13,6 +13,30 @@ export type ChatAsk = {
   to: string;
 };
 
+/**
+ * Предложение за запис от един колега в данните на друг (#66). Потребителят го приема
+ * или отказва с бутон. `from` и `to` са имената на колегите, както са в каталога.
+ */
+export type ChatProposal = {
+  id: number;
+  from: string;
+  to: string;
+  /** Типът запис на собственика и полетата му. */
+  type: string;
+  fields: Record<string, unknown>;
+  status: "pending" | "accepted" | "declined";
+};
+
+/** Тялото на `POST /api/chat/proposals/:id`. */
+export type ChatProposalDecision = {
+  decision: "accept" | "decline";
+};
+
+/** Отговорът на `POST /api/chat/proposals/:id`: предложението след решението. */
+export type ChatProposalResponse = {
+  proposal: ChatProposal;
+};
+
 /** Едно съобщение в чата, както го вижда приложението. */
 export type ChatMessage = {
   id: number;
@@ -24,6 +48,8 @@ export type ChatMessage = {
   choices?: string[];
   /** Кои колеги са питани, докато се е писал отговорът (по реда им). */
   asks?: ChatAsk[];
+  /** Предложенията за записи от този отговор: карти с „Приеми“ и „Откажи“ (#66). */
+  proposals?: ChatProposal[];
   /** Строенето на колега, към което е съобщението (разговорът със строителя). */
   buildId?: number;
   /** Момент на записване във формат ISO 8601. */

@@ -651,7 +651,10 @@ test.describe("панелът се вижда добре на телефон и 
     await expectNoSidewaysScroll(page, frame);
   });
 
-  test("1280 px: числата са на един ред, а формата е до списъка", async ({ page, request }) => {
+  test("1280 px: числата са на един ред, а графиката е до тренировките", async ({
+    page,
+    request,
+  }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const frame = await seededPanel(page, request);
 
@@ -666,11 +669,15 @@ test.describe("панелът се вижда добре на телефон и 
     );
     expect(new Set(cards.map((card) => card.y)).size).toBe(1);
 
+    // Подредбата от избрания външен вид (#55): графиката вляво, тренировките
+    // вдясно, а формата е над тях.
     await frame.getByRole("button", { name: "+ Нова" }).click();
     const form = await box(frame, "new-workout");
     const list = await box(frame, "workouts");
-    expect(form.x).toBeGreaterThanOrEqual(list.x + list.width);
-    expect(form.y).toBe(list.y);
+    const chart = await box(frame, "km-chart");
+    expect(chart.x + chart.width).toBeLessThanOrEqual(list.x);
+    expect(form.x).toBe(list.x);
+    expect(form.y + form.height).toBeLessThanOrEqual(list.y);
     await expectNoSidewaysScroll(page, frame);
   });
 
