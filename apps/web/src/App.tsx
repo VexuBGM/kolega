@@ -1,5 +1,6 @@
 import { Chat } from "@/features/chat/Chat";
 import { HealthStatus } from "@/features/health/HealthStatus";
+import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { Showcase } from "@/features/showcase/Showcase";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
 
@@ -16,6 +17,7 @@ export function App() {
         <h1 className="font-display font-semibold text-lg tracking-tight md:text-xl">KOLEGA</h1>
         <ThemeToggle />
       </header>
+      <OfflineBanner />
       <Chat />
       <footer className="flex justify-center border-t p-4">
         <HealthStatus />

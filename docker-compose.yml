@@ -1,0 +1,47 @@
+# KOLEGA на един сървър: приложението и PostgreSQL. Стъпките са в README.md.
+#   docker compose up -d                          първо пускане
+#   docker compose pull && docker compose up -d   обновяване
+name: kolega
+
+services:
+  app:
+    image: ${KOLEGA_IMAGE:-ghcr.io/vexubgm/kolega:latest}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: ${KOLEGA_ENV_FILE:-.env}
+    environment:
+      # Тези четири не идват от .env: вътре в контейнера са винаги едни и същи.
+      PORT: "3000"
+      DATABASE_URL: postgres://kolega:${POSTGRES_PASSWORD:?Попълни POSTGRES_PASSWORD в .env}@db:5432/kolega
+      KOLEGA_WEB_DIR: /app/apps/web/dist
+      KOLEGA_DOCUMENTS_DIR: /data/documents
+    ports:
+      # Само за самата машина: няма вход, затова отвън се стига само през Tailscale (README.md).
+      - "127.0.0.1:${PORT:-3000}:3000"
+    volumes:
+      - documents:/data/documents
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kolega
+      POSTGRES_DB: kolega
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Попълни POSTGRES_PASSWORD в .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kolega -d kolega"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+# Двете неща за архивиране: базата и папката с документите.
+# Оцеляват при `docker compose down`. Трие ги само `docker compose down -v`.
+volumes:
+  db:
+  documents:

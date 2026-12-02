@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import { LOCAL_OWNER } from "../db/owner.ts";
+import { ToolCallError } from "./agent.ts";
 import { addMessage, listMessages, openChat } from "./store.ts";
 import { runTurn, type TurnDeps } from "./turn.ts";
 
@@ -37,7 +38,11 @@ export function chatRoutes(deps: TurnDeps) {
       } catch (error) {
         // Причината остава тук: към браузъра не тръгва текст от доставчика на модела.
         console.error("Чатът не успя да отговори:", error);
-        await emit({ type: "error" });
+        await emit(
+          error instanceof ToolCallError
+            ? { type: "error", reason: "tool-calls" }
+            : { type: "error" },
+        );
       }
     });
   }

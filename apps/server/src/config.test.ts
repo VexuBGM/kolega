@@ -9,6 +9,21 @@ describe("loadConfig", () => {
     expect(config.anthropicApiKey).toBeUndefined();
   });
 
+  it("без настройки не поднася приложението и няма папка за документи", () => {
+    const config = loadConfig({});
+    expect(config.webDir).toBeUndefined();
+    expect(config.documentsDir).toBeUndefined();
+  });
+
+  it("чете KOLEGA_WEB_DIR и KOLEGA_DOCUMENTS_DIR", () => {
+    const config = loadConfig({
+      KOLEGA_WEB_DIR: "/app/apps/web/dist",
+      KOLEGA_DOCUMENTS_DIR: "/data/documents",
+    });
+    expect(config.webDir).toBe("/app/apps/web/dist");
+    expect(config.documentsDir).toBe("/data/documents");
+  });
+
   it("чете DATABASE_URL и PORT", () => {
     const config = loadConfig({ DATABASE_URL: "postgres://u:p@db:5432/kolega", PORT: "4000" });
     expect(config.databaseUrl).toBe("postgres://u:p@db:5432/kolega");

@@ -1,7 +1,8 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { ModelRole } from "@kolega/shared";
 import type { LanguageModel } from "ai";
-import type { ModelsConfig } from "./config.ts";
+import { LOCAL_PROVIDER, type LocalModelConfig, type ModelsConfig } from "./config.ts";
 import { createEchoProvider } from "./fake.ts";
 
 /** Модел, който може да се подаде на `generateText` и `streamText`. */
@@ -38,13 +39,27 @@ export function createModelLayer(options: {
 const ECHO_CHUNK_DELAY_MS = 40;
 
 /**
- * Доставчиците в основата. Нов доставчик (например локален модел) се добавя тук,
- * а ролите го избират от конфигурацията.
+ * Доставчиците в основата: Claude, локален модел през OpenAI-съвместим адрес и фалшивият
+ * за проби. Нов доставчик се добавя тук, а ролите го избират от конфигурацията.
  */
 export function defaultProviders(options: {
   anthropicApiKey: string | undefined;
+  local?: LocalModelConfig;
 }): Record<string, ModelProvider> {
+  const local = options.local;
   return {
+    [LOCAL_PROVIDER](modelId) {
+      if (!local?.baseUrl) {
+        throw new Error("Липсва адрес на локалния модел. Сложи KOLEGA_LOCAL_BASE_URL в .env.");
+      }
+      return createOpenAICompatible({
+        name: LOCAL_PROVIDER,
+        baseURL: local.baseUrl,
+        apiKey: local.apiKey,
+        // Без това OpenAI-съвместимите сървъри не връщат tokens при streaming.
+        includeUsage: true,
+      })(modelId);
+    },
     anthropic(modelId) {
       if (!options.anthropicApiKey) {
         throw new Error(

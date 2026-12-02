@@ -2,6 +2,7 @@ import type { AgentUsage } from "../chat/agent.ts";
 import { runAgent } from "../chat/agent.ts";
 import { DEFAULT_VOICE, kolegaInstructions } from "../chat/kolega.ts";
 import type { Config, Env } from "../config.ts";
+import { LOCAL_PROVIDER } from "../models/config.ts";
 import { createModelLayer, defaultProviders, type ModelProvider } from "../models/layer.ts";
 import { cyrillicShare } from "./bulgarian.ts";
 import { type Ledger, spentTonight } from "./ledger.ts";
@@ -22,6 +23,9 @@ const PRICES: Record<string, { input: number; output: number }> = {
 };
 /** За модел без цена в таблицата се смята с най-скъпата, за да не се подцени разходът. */
 const HIGHEST_PRICE = { input: 4, output: 20 };
+
+/** Името на сценария в отчета. Другите сценарии идват с колегите и строителя. */
+const SCENARIO = "Чат на български";
 
 /** Общ въпрос, който не е за никой колега: KOLEGA трябва да отговори сам. */
 const QUESTION = "Защо небето е синьо?";
@@ -50,8 +54,10 @@ export function budgetFrom(env: Env): number {
 }
 
 /**
- * `pnpm eval`: с истински модел проверява, че KOLEGA отговаря на български на общ въпрос.
- * Без ключ се пропуска. Спира, преди да вика модел, ако разходът за нощта е стигнал тавана.
+ * `pnpm eval`: с истински модел проверява, че KOLEGA отговаря на български на общ въпрос,
+ * и накрая дава отчет кои сценарии минават. Моделът е този на роля KOLEGA: Claude или локален.
+ * Без ключ (за локален модел: без адрес) се пропуска. За Claude спира, преди да вика модел,
+ * ако разходът за нощта е стигнал тавана. Локалният модел не струва пари и не се брои.
  */
 export async function runEvals(options: {
   config: Config;
@@ -65,23 +71,36 @@ export async function runEvals(options: {
   const { config, ledger, log } = options;
   const now = options.now ?? (() => new Date());
 
-  if (!config.anthropicApiKey) {
+  const ref = config.models.kolega;
+  const local = ref.provider === LOCAL_PROVIDER;
+
+  if (local && !config.local.baseUrl) {
+    log("Пропуснато: няма адрес на локалния модел. Сложи KOLEGA_LOCAL_BASE_URL в .env.");
+    return { status: "skipped", costUsd: 0 };
+  }
+  if (!local && !config.anthropicApiKey) {
     log("Пропуснато: няма ключ. Сложи KOLEGA_ANTHROPIC_API_KEY в .env, за да пуснеш pnpm eval.");
     return { status: "skipped", costUsd: 0 };
   }
 
   const budget = budgetFrom(options.env);
-  const spent = spentTonight(await ledger.read(), now());
-  if (spent >= budget) {
+  const spent = local ? 0 : spentTonight(await ledger.read(), now());
+  if (!local && spent >= budget) {
     log(`Спряно: разходът за нощта е ${usd(spent)} при таван ${usd(budget)}.`);
     return { status: "over-budget", costUsd: 0 };
   }
 
   const layer = createModelLayer({
     models: config.models,
-    providers: options.providers ?? defaultProviders({ anthropicApiKey: config.anthropicApiKey }),
+    providers:
+      options.providers ??
+      defaultProviders({ anthropicApiKey: config.anthropicApiKey, local: config.local }),
   });
-  const modelId = config.models.kolega.model;
+  const modelId = ref.model;
+  const report = (passed: boolean) => {
+    log(`Отчет за ${ref.provider}:${modelId}: ${passed ? 1 : 0} от 1 сценария минават.`);
+    log(`  ${passed ? "МИНАВА" : "НЕ МИНАВА"}  ${SCENARIO}`);
+  };
   log(`KOLEGA отговаря на български на общ въпрос (модел ${modelId})`);
   log(`  Въпрос: ${QUESTION}`);
 
@@ -94,19 +113,25 @@ export async function runEvals(options: {
     });
   } catch (error) {
     log(`  НЕ МИНА: моделът не отговори: ${error instanceof Error ? error.message : error}`);
+    report(false);
     return { status: "failed", costUsd: 0 };
   }
 
-  const costUsd = costOf(modelId, reply.usage);
-  await ledger.append({ at: now().toISOString(), usd: costUsd });
+  const costUsd = local ? 0 : costOf(modelId, reply.usage);
+  if (!local) {
+    await ledger.append({ at: now().toISOString(), usd: costUsd });
+  }
   const share = cyrillicShare(reply.text);
   const passed = share >= MIN_CYRILLIC_SHARE;
 
   log(`  Отговор: ${reply.text}`);
   log(`  Кирилица: ${Math.round(share * 100)}% от буквите (иска се поне 80%).`);
   log(
-    `  Разход: ${usd(costUsd)} (${reply.usage.inputTokens} входни и ${reply.usage.outputTokens} изходни tokens). За нощта: ${usd(spent + costUsd)} от ${usd(budget)}.`,
+    local
+      ? `  Разход: няма, моделът е локален (${reply.usage.inputTokens} входни и ${reply.usage.outputTokens} изходни tokens).`
+      : `  Разход: ${usd(costUsd)} (${reply.usage.inputTokens} входни и ${reply.usage.outputTokens} изходни tokens). За нощта: ${usd(spent + costUsd)} от ${usd(budget)}.`,
   );
   log(passed ? "  МИНА" : "  НЕ МИНА: отговорът не е на български.");
+  report(passed);
   return { status: passed ? "passed" : "failed", costUsd };
 }

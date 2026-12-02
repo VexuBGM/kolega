@@ -126,6 +126,9 @@ export function createFakeProvider(
 /** Съобщение с този знак кара ехо модела да падне при първия опит и да мине при втория. */
 export const ECHO_FAIL_MARK = "[грешка]";
 
+/** Съобщение с този знак кара ехо модела да вика tool, който не съществува, при всеки опит. */
+export const ECHO_BAD_TOOL_MARK = "[инструмент]";
+
 export function echoAnswer(text: string): string {
   return `Чух те: „${text}“. Аз съм фалшивият модел за проби и отговарям без истински AI.`;
 }
@@ -155,9 +158,11 @@ export function createEchoProvider(options: { chunkDelayInMs: number }): ModelPr
         if (fails) {
           failedOnce.add(text);
         }
-        const answer = fails
-          ? { text: "Започвам да отговарям, но", error: "Ехо моделът падна нарочно." }
-          : echoAnswer(text);
+        const answer = text.includes(ECHO_BAD_TOOL_MARK)
+          ? { toolCalls: [{ toolName: "несъществуващ", input: {} }] }
+          : fails
+            ? { text: "Започвам да отговарям, но", error: "Ехо моделът падна нарочно." }
+            : echoAnswer(text);
         return { stream: streamOf(answer, options.chunkDelayInMs) };
       },
     });

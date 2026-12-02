@@ -296,6 +296,23 @@ describe("чат с KOLEGA", () => {
       expect(JSON.stringify(calls[1]?.options.prompt)).toContain("Защо небето е синьо?");
     });
 
+    it("сгрешени извиквания на tool и след поправките: казва причината и пази съобщението", async () => {
+      const wrong = { toolCalls: [{ toolName: "izmislen_tool", input: { a: 1 } }] };
+      const { app, calls } = appWith([wrong, wrong, wrong, wrong]);
+      await history(app);
+
+      const { list } = await events(await send(app, "Запиши тренировка"));
+
+      expect(list.at(-1)).toEqual({ type: "error", reason: "tool-calls" });
+      // Подробностите остават в сървъра.
+      expect(JSON.stringify(list)).not.toContain("izmislen_tool");
+      expect(calls).toHaveLength(3);
+      const messages = await history(app);
+      expect(messages.map((message) => [message.role, message.text]).slice(1)).toEqual([
+        ["user", "Запиши тренировка"],
+      ]);
+    });
+
     it("липсващ ключ за модела също е грешка, която не губи съобщението", async () => {
       const app = createApp({ db: database.db });
 

@@ -44,7 +44,7 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
    */
   const [live, setLive] = useState<Live[]>([]);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<"load" | "send" | null>(null);
+  const [failure, setFailure] = useState<"load" | "send" | "tools" | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
 
@@ -98,6 +98,9 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
           setMessages((list) => [...(list ?? []), event.message]);
         } else {
           setLive([]);
+          if (event.reason === "tool-calls") {
+            setFailure("tools");
+          }
         }
       });
       return true;
@@ -194,7 +197,7 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
         )}
         {unanswered && (
           <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 text-destructive">
-            <span>{t.chat.replyFailed}</span>
+            <span>{failure === "tools" ? t.chat.toolsFailed : t.chat.replyFailed}</span>
             <Button onClick={retry}>{t.chat.retry}</Button>
           </div>
         )}

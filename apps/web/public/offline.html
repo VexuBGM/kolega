@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="bg">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>KOLEGA: няма връзка</title>
+    <!--
+      Тази страница се показва от service worker-а, когато приложението се отвори без мрежа.
+      Стои сама: без външни файлове, защото без мрежа няма откъде да дойдат.
+      Цветовете и размерите са същите като в apps/web/src/styles/tokens.css.
+    -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        --background: light-dark(#f5f0e6, #15131a);
+        --foreground: light-dark(#15131a, #f5f0e6);
+        --muted-foreground: light-dark(#615c55, #a9a39a);
+        --primary: #ff5a36;
+        --primary-foreground: #15131a;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 24px;
+        box-sizing: border-box;
+        background: var(--background);
+        color: var(--foreground);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        font-size: 15px;
+        line-height: 1.5;
+        text-align: center;
+      }
+      svg {
+        width: 64px;
+        height: 64px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 28px;
+        line-height: 1.2;
+      }
+      p {
+        margin: 0;
+        max-width: 32ch;
+        color: var(--muted-foreground);
+      }
+      button {
+        height: 44px;
+        padding: 0 24px;
+        border: 0;
+        border-radius: 18px;
+        background: var(--primary);
+        color: var(--primary-foreground);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--foreground);
+        outline-offset: 2px;
+      }
+    </style>
+    <script>
+      try {
+        const theme = localStorage.getItem("kolega-theme");
+        if (theme === "light" || theme === "dark") {
+          document.documentElement.dataset.theme = theme;
+        }
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <svg viewBox="0 0 76 80" aria-hidden="true">
+      <g fill="#ff5a36">
+        <circle cx="38" cy="33" r="31.5" />
+        <path d="M15 52 L6 77 L33 63 Z" />
+      </g>
+    </svg>
+    <h1>Няма връзка</h1>
+    <p>KOLEGA работи само онлайн. Провери интернета и опитай пак.</p>
+    <button type="button" id="retry">Опитай пак</button>
+    <script>
+      const reload = () => window.location.reload();
+      document.getElementById("retry").addEventListener("click", reload);
+      // Щом мрежата се върне, приложението се отваря само.
+      window.addEventListener("online", reload);
+    </script>
+  </body>
+</html>

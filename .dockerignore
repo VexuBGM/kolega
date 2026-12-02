@@ -1,0 +1,18 @@
+# Тайните и локалните данни никога не влизат в образа.
+.env
+.env.*
+!.env.example
+**/.data
+
+.git
+.github
+**/node_modules
+**/dist
+**/dev-dist
+test-results
+playwright-report
+docs
+marketing
+e2e
+docker
+tests
