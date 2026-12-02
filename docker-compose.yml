@@ -1,4 +1,4 @@
-# KOLEGA на един сървър: приложението и PostgreSQL. Стъпките са в README.md.
+# KOLEGA на един сървър: приложението, PostgreSQL и Docling (текстът от документите). Стъпките са в README.md.
 #   docker compose up -d                          първо пускане
 #   docker compose pull && docker compose up -d   обновяване
 name: kolega
@@ -14,16 +14,26 @@ services:
     env_file:
       - path: ${KOLEGA_ENV_FILE:-.env}
     environment:
-      # Тези четири не идват от .env: вътре в контейнера са винаги едни и същи.
+      # Тези не идват от .env: вътре в контейнера са винаги едни и същи.
       PORT: "3000"
       DATABASE_URL: postgres://kolega:${POSTGRES_PASSWORD:?Попълни POSTGRES_PASSWORD в .env}@db:5432/kolega
       KOLEGA_WEB_DIR: /app/apps/web/dist
       KOLEGA_DOCUMENTS_DIR: /data/documents
+      KOLEGA_DOCLING_URL: http://docling:5001
     ports:
       # Само за самата машина: няма вход, затова отвън се стига само през Tailscale (README.md).
       - "127.0.0.1:${PORT:-3000}:3000"
     volumes:
       - documents:/data/documents
+
+  # Вади текста от PDF, DOCX и снимки, с OCR за сканирани страници. Приложението не го чака:
+  # документите се обработват на заден план, когато той е готов.
+  docling:
+    image: ${KOLEGA_DOCLING_IMAGE:-quay.io/docling-project/docling-serve-cpu:latest}
+    restart: unless-stopped
+    # 0 го спира, например в проверката на образа (docker/smoke.spec.ts), където не трябва.
+    deploy:
+      replicas: ${KOLEGA_DOCLING_REPLICAS:-1}
 
   db:
     image: postgres:17

@@ -13,3 +13,4 @@ export const MODEL_ROLES = ["kolega", "colleague", "builder", "codegen"] as cons
 export type ModelRole = (typeof MODEL_ROLES)[number];
 
 export type * from "./chat.ts";
+export * from "./documents.ts";

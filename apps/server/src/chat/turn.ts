@@ -2,6 +2,7 @@ import type { ChatColleague, ChatMessage, ChatStreamEvent, ModelRole } from "@ko
 import type { ModelMessage } from "ai";
 import { openDataEntry } from "../data/entry.ts";
 import type { Db } from "../db/client.ts";
+import { documentContext, withDocuments } from "../documents/context.ts";
 import { t } from "../i18n/bg.ts";
 import type { ModelLayer } from "../models/layer.ts";
 import { type CatalogueEntry, currentSpec, listCatalogue } from "../modules/store.ts";
@@ -93,7 +94,10 @@ export async function runTurn(
   async function run(
     role: ModelRole,
     writer: ChatColleague | null,
-    agent: { instructions: string; tools: Record<string, AgentTool> },
+    agent: {
+      instructions: Parameters<typeof runAgent>[0]["instructions"];
+      tools: Record<string, AgentTool>;
+    },
   ): Promise<AgentResult> {
     const pending: Promise<void>[] = [];
     let announced = false;
@@ -167,16 +171,20 @@ export async function runTurn(
     const colleague = { id: active.moduleId, name: active.name };
     const scope = { ownerId, moduleId: active.moduleId };
     // Инструкциите и tools на колегата се зареждат чак сега, при предаването.
-    const [current, entry] = await Promise.all([
+    const [current, entry, documents] = await Promise.all([
       currentSpec(deps.db, scope),
       openDataEntry(deps.db, scope),
+      documentContext(deps.db, scope),
     ]);
     if (!current) {
       throw new Error(`Модулът на колегата „${active.name}“ няма спецификация.`);
     }
     const canReturn = !kolegaTook;
     const reply = await run("colleague", colleague, {
-      instructions: colleagueInstructions(current.spec, { now: deps.now(), canReturn }),
+      instructions: withDocuments(
+        colleagueInstructions(current.spec, { now: deps.now(), canReturn }),
+        documents,
+      ),
       tools: {
         ...recordTools(entry, current.spec),
         ...(canReturn ? { [RETURN_TOOL]: returnTool() } : {}),

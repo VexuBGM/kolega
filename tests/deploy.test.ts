@@ -35,10 +35,21 @@ const section = (title: string) =>
     ?.split(/^## /m)[0] ?? "";
 
 describe("docker-compose.yml", () => {
-  it("има точно приложението и PostgreSQL", () => {
+  it("има точно приложението, PostgreSQL и Docling", () => {
     const { services } = compose();
-    expect(Object.keys(services).sort()).toEqual(["app", "db"]);
+    expect(Object.keys(services).sort()).toEqual(["app", "db", "docling"]);
     expect(services.db?.image).toMatch(/^postgres:\d+/);
+  });
+
+  it("приложението вади текста от документите с Docling в отделен контейнер, без порт навън", () => {
+    const { services } = compose();
+    expect(services.docling?.image).toContain("docling-project/docling-serve");
+    expect(services.docling?.restart).toBe("unless-stopped");
+    expect(services.docling?.ports).toBeUndefined();
+    expect(services.app?.environment?.KOLEGA_DOCLING_URL).toBe("http://docling:5001");
+    // Проверката на образа не тегли Docling.
+    expect(JSON.stringify(services.docling)).toContain("${KOLEGA_DOCLING_REPLICAS:-1}");
+    expect(read("docker/smoke.spec.ts")).toContain('KOLEGA_DOCLING_REPLICAS: "0"');
   });
 
   it("приложението е на един порт и само за самата машина, базата не се вижда отвън", () => {

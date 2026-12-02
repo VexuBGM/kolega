@@ -26,7 +26,8 @@ function compose(...args: string[]): string {
     cwd: root,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, KOLEGA_ENV_FILE: envFile },
+    // Docling е голям образ и проверката не го ползва: не се тегли и не се пуска.
+    env: { ...process.env, KOLEGA_ENV_FILE: envFile, KOLEGA_DOCLING_REPLICAS: "0" },
   });
 }
 
