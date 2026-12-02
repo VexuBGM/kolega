@@ -74,6 +74,8 @@ export function LineChart(props: LineChartProps) {
           scale.y(points[last]?.value ?? 0),
           points[last]?.value ?? null,
           props.unit,
+          // Последната точка е до десния край: надписът е вляво от нея, за да не се реже.
+          last === points.length - 1 ? "end" : "middle",
         )}
     </ChartCard>
   );

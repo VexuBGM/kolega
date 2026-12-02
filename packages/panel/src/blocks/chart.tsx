@@ -63,11 +63,8 @@ export function ChartCard(props: {
     <section className="card chart" data-block={props.block} data-testid={props.testId}>
       {props.title && <h2 className="card-title">{props.title}</h2>}
       {hasData ? (
-        <svg
-          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-          role="img"
-          aria-label={props.title ? `${props.title}. ${summary}` : summary}
-        >
+        // Стойностите за екранен четец, без заглавието: то не бива да се бърка с етикет на поле.
+        <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={summary}>
           {[0, scale.max / 2, scale.max].map((value) => (
             <g key={value}>
               <line
@@ -99,8 +96,14 @@ export const axisLabel = (x: number, label: string) => (
 );
 
 /** Последната стойност с мерната единица, над точката си. */
-export const valueLabel = (x: number, y: number, value: number | null, unit?: string) => (
-  <text className="chart-value" x={x} y={y - 7} textAnchor="middle">
+export const valueLabel = (
+  x: number,
+  y: number,
+  value: number | null,
+  unit?: string,
+  anchor: "middle" | "end" = "middle",
+) => (
+  <text className="chart-value" x={x} y={y - 7} textAnchor={anchor}>
     {withUnit(formatNumber(value), unit)}
   </text>
 );

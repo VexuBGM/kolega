@@ -61,8 +61,6 @@ export default function CatalogPanel() {
 
   return (
     <main className="panel">
-      <h1 className="section-title">Блоковете на панела</h1>
-
       <Block name="Progress">
         <Progress
           prominent

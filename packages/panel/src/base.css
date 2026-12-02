@@ -33,6 +33,7 @@
   --p-border: var(--border, currentColor);
   --p-primary: var(--primary, var(--p-foreground));
   --p-primary-foreground: var(--primary-foreground, var(--p-background));
+  --p-primary-soft: var(--primary-soft, var(--p-muted));
   --p-success-soft: var(--success-soft, var(--p-muted));
   --p-destructive: var(--destructive, var(--p-foreground));
   --p-font: var(--font-sans, system-ui, sans-serif);
@@ -309,6 +310,8 @@ select {
 .chart svg {
   display: block;
   height: auto;
+  /* Стълб, който расте при нов запис, не бива да мести мястото, докъдето е плъзнат панелът. */
+  overflow-anchor: none;
   width: 100%;
 }
 
