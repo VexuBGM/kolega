@@ -40,7 +40,8 @@ services:
       replicas: ${KOLEGA_DOCLING_REPLICAS:-1}
 
   db:
-    image: postgres:17
+    # PostgreSQL 17 с pgvector: търсенето в големите документи (#70).
+    image: pgvector/pgvector:pg17
     restart: unless-stopped
     environment:
       POSTGRES_USER: kolega

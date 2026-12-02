@@ -1,3 +1,4 @@
+import { type EmbeddingsConfig, embeddingsConfigFromEnv } from "./documents/embeddings.ts";
 import {
   type LocalModelConfig,
   localModelConfigFromEnv,
@@ -22,6 +23,8 @@ export type Config = {
   doclingUrl: string | undefined;
   /** `fake` е фалшивият извличач без Docling: за пробите в браузър. */
   extractor: "docling" | "fake";
+  /** Embedding моделът за търсенето в големите документи (#70). */
+  embeddings: EmbeddingsConfig;
 };
 
 /** Без `DATABASE_URL` приложението ползва вградена база в папка `.data`, за да тръгва без Docker. */
@@ -50,5 +53,6 @@ export function loadConfig(env: Env): Config {
     documentsDir: env.KOLEGA_DOCUMENTS_DIR || undefined,
     doclingUrl: env.KOLEGA_DOCLING_URL || undefined,
     extractor: env.KOLEGA_EXTRACTOR === "fake" ? "fake" : "docling",
+    embeddings: embeddingsConfigFromEnv(env),
   };
 }

@@ -12,6 +12,8 @@ import {
 import { openDataEntry } from "../data/entry.ts";
 import type { Db } from "../db/client.ts";
 import { documentContext, withDocuments } from "../documents/context.ts";
+import type { Embedder } from "../documents/embeddings.ts";
+import { documentTools } from "../documents/search.ts";
 import { t } from "../i18n/bg.ts";
 import { openMemory } from "../memory/agent-memory.ts";
 import type { ModelLayer } from "../models/layer.ts";
@@ -39,6 +41,8 @@ export type TurnDeps = {
   models: ModelLayer;
   /** Часовникът: от него колегата знае коя дата е днес. */
   now: () => Date;
+  /** Embedding моделът за търсенето в големите документи. Без него се търси само по думи. */
+  embedder?: Embedder | null;
   /** Сборката на панела, която строителят ползва за новия колега. По подразбиране истинската. */
   buildPanel?: PanelBuilder;
 };
@@ -265,10 +269,11 @@ export async function runTurn(
           askInstructions(chain, active) +
           proposals.instructions(active) +
           news.instructions,
-        documents,
+        documents.text,
       ),
       tools: {
         ...recordTools(entry, current.spec),
+        ...(documents.search ? documentTools(deps.db, deps.embedder ?? null, scope) : {}),
         ...askTools(chain, active),
         ...proposals.tools(active),
         ...(canReturn ? { [RETURN_TOOL]: returnTool() } : {}),

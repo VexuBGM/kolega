@@ -45,7 +45,14 @@ export function createApp(deps: {
   const panelBuilder = deps.buildPanel ?? buildPanel;
   app.route(
     "/api/chat",
-    chatRoutes({ db: deps.db, models, now, documents: deps.documents, buildPanel: panelBuilder }),
+    chatRoutes({
+      db: deps.db,
+      models,
+      now,
+      documents: deps.documents,
+      buildPanel: panelBuilder,
+      embedder: deps.documents?.embedder ?? null,
+    }),
   );
   app.route("/api/builds", buildRoutes({ db: deps.db, now }));
   app.route("/api/memory", memoryRoutes({ db: deps.db }));

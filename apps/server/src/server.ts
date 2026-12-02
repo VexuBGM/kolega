@@ -5,6 +5,7 @@ import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
 import { migrateDatabase, openDatabase } from "./db/client.ts";
 import { LOCAL_OWNER } from "./db/owner.ts";
+import { embedderOf } from "./documents/embeddings.ts";
 import {
   DOCLING_OCR_LANGUAGES,
   doclingExtractor,
@@ -61,6 +62,7 @@ export async function startServer(
         : config.doclingUrl
           ? doclingExtractor({ url: config.doclingUrl, ocrLanguages: DOCLING_OCR_LANGUAGES })
           : missingDoclingExtractor,
+    embedder: embedderOf(config.embeddings),
     now: () => new Date(),
   });
   await documents.resume();
