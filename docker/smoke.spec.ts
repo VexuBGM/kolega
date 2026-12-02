@@ -193,7 +193,10 @@ test("docker compose up дава работещо приложение, коет
     );
 
     await page.goto("/");
-    await page.getByRole("link", { name: /Треньор/ }).click();
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: /Треньор/ })
+      .click();
     const frame = page.frameLocator('[data-testid="panel-frame"]');
     await expect(frame.getByRole("heading", { name: "Тренировки" })).toBeVisible();
     await expect(frame.getByTestId("total-count")).toHaveText(/^\d+$/);
