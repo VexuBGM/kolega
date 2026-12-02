@@ -13,6 +13,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Logo } from "@/components/ui/logo";
 import { Chat } from "@/features/chat/Chat";
 import { ColleagueList, colleaguePath } from "@/features/colleagues/ColleagueList";
+import { plainText } from "@/features/documents/MessageText";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
 import { t } from "@/i18n/bg";
@@ -69,7 +70,8 @@ function lastLine(last: ChatMessage | undefined, owner: string, loaded: boolean)
     return loaded ? t.chat.placeholder : t.chat.loading;
   }
   const author = authorOf(last);
-  return author === owner ? last.text : `${author}: ${last.text}`;
+  const text = plainText(last.text);
+  return author === owner ? text : `${author}: ${text}`;
 }
 
 /** Лента горе на лаптоп: логото, KOLEGA и колегите. На телефон всеки екран има свой ред горе. */

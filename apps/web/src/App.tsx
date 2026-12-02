@@ -33,9 +33,17 @@ export function App() {
   if (colleagueId) {
     return <ColleagueScreen moduleId={colleagueId} />;
   }
-  // Прегледът на документ е със същата горна лента като настройките.
+  // Прегледът на документ има свой линк „Към чата“, затова е без горната лента.
   const document = documentPage(window.location);
-  if (!document && window.location.pathname !== SETTINGS_PATH) {
+  if (document) {
+    return (
+      <main className="flex min-h-dvh flex-col">
+        <OfflineBanner />
+        {document}
+      </main>
+    );
+  }
+  if (window.location.pathname !== SETTINGS_PATH) {
     return <Home />;
   }
   return (
@@ -53,7 +61,7 @@ export function App() {
         </div>
       </header>
       <OfflineBanner />
-      {document ?? <Settings />}
+      <Settings />
       <footer className="flex justify-center border-t p-4">
         <HealthStatus />
       </footer>

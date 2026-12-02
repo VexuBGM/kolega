@@ -7,6 +7,7 @@ import type {
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chat } from "@/features/chat/Chat";
+import { Screen } from "@/features/layout/Screen";
 import { t } from "@/i18n/bg";
 import type { ChatApi } from "@/lib/chat-api";
 import type { DocumentsApi, UploadOutcome } from "@/lib/documents-api";
@@ -74,6 +75,22 @@ describe("линк към страница от документ", () => {
     expect(link.getAttribute("href")).toBe("/dokumenti/doc-1?str=3");
     expect(link.textContent).toBe(t.documents.pageLink(3));
     expect(link.parentElement?.textContent).toBe("Интервали 6 по 400 м стр. 3 и почивка.");
+  });
+
+  it("в лентата с последното съобщение маркерът е „стр. 3“, не суровият текст", async () => {
+    const api: ChatApi = {
+      load: async () => [message(1, "assistant", "Интервали 6 по 400 м [[doc:doc-1#3]].")],
+      send: async () => {},
+      retry: async () => {},
+    };
+    render(
+      <Screen colleague={coach} api={api} loadColleagues={async () => []}>
+        {() => null}
+      </Screen>,
+    );
+    const bar = screen.getByRole("button", { name: new RegExp(t.layout.openChat) });
+    await waitFor(() => expect(bar.textContent).toContain("Интервали 6 по 400 м стр. 3."));
+    expect(bar.textContent).not.toContain("[[doc:");
   });
 
   it("друг адрес не е страница на документ", () => {

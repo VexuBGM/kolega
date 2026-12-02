@@ -30,3 +30,10 @@ export function MessageText({ text }: { text: string }) {
   parts.push(text.slice(last));
   return <>{parts}</>;
 }
+
+/** Текстът на съобщение на един ред, например в прегледа на чата: маркерите стават „стр. N“. */
+export function plainText(text: string): string {
+  return text.replace(new RegExp(CITATION_PATTERN.source, "g"), (_marker, _id, page: string) =>
+    t.documents.pageLink(Number(page)),
+  );
+}
