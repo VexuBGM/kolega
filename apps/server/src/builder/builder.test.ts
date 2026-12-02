@@ -6,6 +6,7 @@ import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import { builds, records } from "../db/schema.ts";
 import { t } from "../i18n/bg.ts";
+import { addFact } from "../memory/store.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fake.ts";
 import { createModelLayer } from "../models/layer.ts";
@@ -16,6 +17,8 @@ const TODAY = new Date(2026, 11, 1, 18, 30);
 
 /** Съобщение от стария чат: не бива да стига до строителя. */
 const OLD_CHAT = "Здрасти, как си днес?";
+/** Факт от кратката памет за потребителя: строителят трябва да го получи. */
+const FACT = "Получава заплата в левове.";
 const REQUEST = "Колега, който пази сметка на разходите на потребителя.";
 const QUESTION_1 = "В левове ли харчиш и искаш ли бележка към всеки разход?";
 const QUESTION_2 = "Искаш ли панелът да показва сбора за месеца?";
@@ -148,6 +151,7 @@ describe("строителят", () => {
       ],
     });
 
+    await addFact(database.db, { ownerId: LOCAL_OWNER, moduleId: null }, FACT);
     const question = await startBuilding(app);
     expect(author(question)).toBe(t.builder.name);
     expect(question.text).toContain("около 2 минути");
@@ -180,7 +184,8 @@ describe("строителят", () => {
       { дата: "2026-12-01", сума: 12, бележка: "обяд" },
     ]);
 
-    // Контекстът на строителя: инструкциите му, черновата и само разговорът за строенето.
+    // Контекстът на строителя: инструкциите му, кратката памет, черновата и само разговорът за строенето.
+    expect(system(calls.builder[0])).toContain(FACT);
     for (const entry of calls.builder) {
       expect(seen(entry)).not.toContain(OLD_CHAT);
       expect(seen(entry)).not.toContain("искам колега за разходите ми");

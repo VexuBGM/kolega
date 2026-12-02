@@ -9,6 +9,7 @@ import type { ReplyDetails } from "../chat/store.ts";
 import type { Db } from "../db/client.ts";
 import { builds, chatMessages, type SpecDraft } from "../db/schema.ts";
 import { t } from "../i18n/bg.ts";
+import { listFacts } from "../memory/store.ts";
 import type { ModelLayer } from "../models/layer.ts";
 import { type ModuleSpec, parseModuleSpec, renderModuleSpec, SpecError } from "../modules/spec.ts";
 import { type CatalogueEntry, loadModuleSpec } from "../modules/store.ts";
@@ -320,6 +321,10 @@ async function runBuilder(
     model: ctx.models.modelFor("builder"),
     instructions: t.builder.instructions({
       voice: await loadVoice(ctx.db, ctx.ownerId),
+      // Кратката памет за потребителя: общата памет на KOLEGA, само за четене.
+      memory: (await listFacts(ctx.db, { ownerId: ctx.ownerId, moduleId: null })).map(
+        (fact) => fact.text,
+      ),
       request: build.request,
       detail: t.builder.detailLevels[detail],
       questionsLeft: Math.max(0, rounds - questionsAsked(transcript)),

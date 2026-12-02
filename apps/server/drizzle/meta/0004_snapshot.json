@@ -1,5 +1,5 @@
 {
-  "id": "196c59d7-4bce-4cb5-b47c-d0646ff029aa",
+  "id": "06e52109-c7c6-4335-a02e-3f88cd31e414",
   "prevId": "f8bee2ce-1b27-4b99-85bf-77837df03334",
   "version": "7",
   "dialect": "postgresql",
@@ -68,6 +68,30 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "panel_source": {
+          "name": "panel_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "panel_html": {
+          "name": "panel_html",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "panel_build_key": {
+          "name": "panel_build_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "panel_build_error": {
+          "name": "panel_build_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -394,81 +418,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.builds": {
-      "name": "builds",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "builds_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "2147483647",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "owner_id": {
-          "name": "owner_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "request": {
-          "name": "request",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "detail": {
-          "name": "detail",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "spec": {
-          "name": "spec",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "proposed": {
-          "name": "proposed",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.chat_messages": {
       "name": "chat_messages",
       "schema": "",
@@ -517,12 +466,6 @@
         "choices": {
           "name": "choices",
           "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "build_id": {
-          "name": "build_id",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },

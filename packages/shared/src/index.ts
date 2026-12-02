@@ -1,3 +1,5 @@
+export * from "./panel.ts";
+
 /** Отговорът на `GET /api/health`. */
 export type HealthResponse = {
   server: "ok";
@@ -13,3 +15,4 @@ export const MODEL_ROLES = ["kolega", "colleague", "builder", "codegen"] as cons
 export type ModelRole = (typeof MODEL_ROLES)[number];
 
 export type * from "./chat.ts";
+export type * from "./memory.ts";
