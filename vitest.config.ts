@@ -26,6 +26,16 @@ export default defineConfig({
       },
       {
         plugins: [react()],
+        test: {
+          name: "panel",
+          environment: "jsdom",
+          include: ["packages/panel/src/**/*.test.{ts,tsx}"],
+          setupFiles,
+          ...timeouts,
+        },
+      },
+      {
+        plugins: [react()],
         resolve: {
           alias: { "@": fileURLToPath(new URL("./apps/web/src", import.meta.url)) },
         },
