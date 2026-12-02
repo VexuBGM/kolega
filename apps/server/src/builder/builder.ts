@@ -7,7 +7,10 @@ import { RETURN_TOOL, returnTool } from "../chat/colleagues.ts";
 import { loadVoice } from "../chat/kolega.ts";
 import type { ReplyDetails } from "../chat/store.ts";
 import type { Db } from "../db/client.ts";
-import { builds, chatMessages, type SpecDraft } from "../db/schema.ts";
+import { builds, chatMessages, documents, type SpecDraft } from "../db/schema.ts";
+import { documentContext, withDocuments } from "../documents/context.ts";
+import type { Embedder } from "../documents/embeddings.ts";
+import { documentTools } from "../documents/search.ts";
 import { t } from "../i18n/bg.ts";
 import { listFacts } from "../memory/store.ts";
 import type { ModelLayer } from "../models/layer.ts";
@@ -42,6 +45,7 @@ export type BuilderContext = {
   buildPanel: PanelBuilder;
   emit: (event: ChatStreamEvent) => Promise<void>;
   onUsage?: ((role: ModelRole, usage: AgentUsage) => void) | undefined;
+  embedder?: Embedder | null | undefined;
 };
 
 /** Отговор за записване в чата. */
@@ -461,6 +465,11 @@ async function accept(ctx: BuilderContext, build: Build, withPanel: boolean): Pr
     return { text: t.builder.change.done(colleague.name), details: { colleague } };
   }
   const loaded = await loadModuleSpec(ctx.db, { ownerId: ctx.ownerId, markdown, panelSource });
+  // Документите, които строителят е чел, остават като данни на новия колега (#70).
+  await ctx.db
+    .update(documents)
+    .set({ moduleId: loaded.moduleId })
+    .where(and(eq(documents.ownerId, ctx.ownerId), eq(documents.buildId, build.id)));
   await saveBuild(ctx.db, build.id, { state: "done" });
   return {
     text: t.builder.done(loaded.spec.name, loaded.spec.description),
@@ -507,7 +516,7 @@ async function runBuilder(
   const detail = build.detail ?? "unknown";
   const base = await baseOf(ctx, build);
   const before = base ? parseModuleSpec(base.specMarkdown) : undefined;
-  const scope = base ? { ownerId: ctx.ownerId, moduleId: base.moduleId } : undefined;
+  const changeScope = base ? { ownerId: ctx.ownerId, moduleId: base.moduleId } : undefined;
   // При промяна строителят задава обикновено един въпрос (#64).
   const rounds = base ? 1 : build.detail === null ? ROUNDS.medium : ROUNDS[build.detail];
   let failures = 0;
@@ -546,9 +555,9 @@ async function runBuilder(
         // При промяна името е на самия колега, затова не се брои за заето.
         const others = ctx.catalogue.filter((entry) => entry.moduleId !== build.moduleId);
         let problem = checkSpec(build.spec, others);
-        if (problem === undefined && before && scope) {
+        if (problem === undefined && before && changeScope) {
           const after = parseModuleSpec(renderModuleSpec(build.spec));
-          problem = await changeProblem(ctx.db, scope, before, after);
+          problem = await changeProblem(ctx.db, changeScope, before, after);
         }
         if (problem === undefined) {
           return { ok: true };
@@ -574,23 +583,33 @@ async function runBuilder(
     ...transcript.map((message) => ({ role: message.role, content: message.text })),
   ];
 
+  // Документите, дадени по време на строенето: строителят ги чете като колега (#70).
+  const scope = { ownerId: ctx.ownerId, buildId: build.id };
+  const given = await documentContext(ctx.db, scope);
+  if (given.search) {
+    Object.assign(tools, documentTools(ctx.db, ctx.embedder ?? null, scope));
+  }
+
   const pending: Promise<void>[] = [];
   let announced = false;
   const reply = await runAgent({
     model: ctx.models.modelFor("builder"),
-    instructions: t.builder.instructions({
-      voice: await loadVoice(ctx.db, ctx.ownerId),
-      // Кратката памет за потребителя: общата памет на KOLEGA, само за четене.
-      memory: (await listFacts(ctx.db, { ownerId: ctx.ownerId, moduleId: null })).map(
-        (fact) => fact.text,
-      ),
-      request: build.request,
-      detail: t.builder.detailLevels[detail],
-      questionsLeft: Math.max(0, rounds - questionsAsked(transcript)),
-      spec: JSON.stringify(build.spec, null, 2),
-      proposed: build.proposed,
-      change: before?.name,
-    }),
+    instructions: withDocuments(
+      t.builder.instructions({
+        voice: await loadVoice(ctx.db, ctx.ownerId),
+        // Кратката памет за потребителя: общата памет на KOLEGA, само за четене.
+        memory: (await listFacts(ctx.db, { ownerId: ctx.ownerId, moduleId: null })).map(
+          (fact) => fact.text,
+        ),
+        request: build.request,
+        detail: t.builder.detailLevels[detail],
+        questionsLeft: Math.max(0, rounds - questionsAsked(transcript)),
+        spec: JSON.stringify(build.spec, null, 2),
+        proposed: build.proposed,
+        change: before?.name,
+      }),
+      given.text,
+    ),
     messages,
     tools,
     onTextDelta: (text) => {
@@ -610,11 +629,11 @@ async function runBuilder(
   if (gaveUp) {
     return { text: t.builder.gaveUp, details: { buildId: build.id } };
   }
-  if (reply.final?.toolName === FINISH_TOOL && before && scope) {
+  if (reply.final?.toolName === FINISH_TOOL && before && changeScope) {
     // При промяна потребителят вижда само разликата.
     const after = parseModuleSpec(renderModuleSpec(build.spec));
     return {
-      text: await diffText(ctx.db, scope, before, after),
+      text: await diffText(ctx.db, changeScope, before, after),
       details: { buildId: build.id, choices: choicesFor(build, [t.builder.accept, t.builder.fix]) },
     };
   }

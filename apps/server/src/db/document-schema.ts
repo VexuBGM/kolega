@@ -1,4 +1,5 @@
-import { index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { customType, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
  * Документите, дадени на колеги (#69). Самият файл е в папката за документи под `id`,
@@ -22,6 +23,11 @@ export const documents = pgTable(
      * - `processing`, `ready`, `failed`: вж. `DocumentStatus`.
      */
     status: text("status", { enum: ["awaiting", "processing", "ready", "failed"] }).notNull(),
+    /**
+     * Строенето, по време на което е качен (#70): строителят го чете, а при включването
+     * на колегата документът става негов.
+     */
+    buildId: integer("build_id"),
     /** Отделният чат на колега, от който е качен (#67). Празно значи главният чат. */
     chat: text("chat"),
     /** Документът със същото име, който новият може да замени. */
@@ -32,4 +38,44 @@ export const documents = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [index("documents_owner_module_idx").on(table.ownerId, table.moduleId)],
+);
+
+/** Вектор с произволна дължина: различните embedding модели дават различни дължини. */
+const vector = customType<{ data: number[]; driverData: string }>({
+  dataType: () => "vector",
+  toDriver: (value) => `[${value.join(",")}]`,
+  fromDriver: (value) => JSON.parse(value) as number[],
+});
+
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+
+/**
+ * Частите на документите за търсенето в големи документи (#70). Всяка част е от една
+ * страница. Колегата не се пази тук: търсенето минава през `documents`, затова изтрит
+ * документ изчезва веднага, а документ от строене става на новия колега без преместване.
+ */
+export const documentChunks = pgTable(
+  "document_chunks",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    ownerId: text("owner_id").notNull(),
+    documentId: text("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    /** Страницата, от 1. */
+    page: integer("page").notNull(),
+    /** Последното заглавие преди частта, ако има. */
+    heading: text("heading"),
+    text: text("text").notNull(),
+    /** Пълнотекстовото търсене: `simple`, защото PostgreSQL няма български stemmer. */
+    search: tsvector("search").notNull().generatedAlwaysAs(sql`to_tsvector('simple', "text")`),
+    /** Празно, ако embedding моделът не е бил достъпен: тогава частта се намира само по думи. */
+    embedding: vector("embedding"),
+    /** Моделът на вектора: вектори от различни модели не се сравняват. */
+    embeddingModel: text("embedding_model"),
+  },
+  (table) => [
+    index("document_chunks_document_idx").on(table.documentId),
+    index("document_chunks_search_idx").using("gin", table.search),
+  ],
 );

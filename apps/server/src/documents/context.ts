@@ -1,8 +1,9 @@
 import type { SystemModelMessage } from "ai";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, inArray } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { documents } from "../db/schema.ts";
 import { t } from "../i18n/bg.ts";
+import { type DocumentScope, scopeWhere } from "./search.ts";
 
 /** Докато документите на колегата общо са под толкова tokens, влизат цели в контекста. */
 export const WHOLE_DOCUMENTS_TOKENS = 50_000;
@@ -12,15 +13,19 @@ export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 3);
 }
 
+export type DocumentContext = {
+  /** Частта от инструкциите за документите, или `null`, ако няма такива. */
+  text: string | null;
+  /** Документите са над границата: в контекста е само списъкът, а колегата търси с tools. */
+  search: boolean;
+};
+
 /**
- * Частта от инструкциите на колегата за неговите документи, или `null`, ако няма такива.
- * Готовите влизат цели, по реда на качване, докато не надхвърлят границата. Чуждите
- * документи (на друг колега или друг собственик) и изтритите не влизат никога.
+ * Документите в контекста (#70). Докато готовите документи общо са под границата, влизат
+ * цели; над нея в контекста е само списъкът им. Чуждите документи (на друг колега или
+ * друг собственик) и изтритите не влизат никога.
  */
-export async function documentContext(
-  db: Db,
-  scope: { ownerId: string; moduleId: string },
-): Promise<string | null> {
+export async function documentContext(db: Db, scope: DocumentScope): Promise<DocumentContext> {
   const rows = await db
     .select({
       id: documents.id,
@@ -29,37 +34,27 @@ export async function documentContext(
       pages: documents.pages,
     })
     .from(documents)
-    .where(
-      and(
-        eq(documents.ownerId, scope.ownerId),
-        eq(documents.moduleId, scope.moduleId),
-        isNull(documents.deletedAt),
-        inArray(documents.status, ["processing", "ready"]),
-      ),
-    )
+    .where(and(scopeWhere(scope), inArray(documents.status, ["processing", "ready"])))
     .orderBy(asc(documents.createdAt), asc(documents.id));
   if (rows.length === 0) {
-    return null;
+    return { text: null, search: false };
   }
-  const whole: { id: string; name: string; pages: string[] }[] = [];
-  const processing: string[] = [];
-  const tooBig: string[] = [];
-  let tokens = 0;
-  for (const row of rows) {
-    if (row.status === "processing") {
-      processing.push(row.name);
-      continue;
-    }
-    const pages = row.pages ?? [];
-    const size = estimateTokens(pages.join("\n"));
-    if (tokens + size > WHOLE_DOCUMENTS_TOKENS) {
-      tooBig.push(row.name);
-      continue;
-    }
-    tokens += size;
-    whole.push({ id: row.id, name: row.name, pages });
-  }
-  return t.documents.context({ whole, processing, tooBig });
+  const processing = rows.filter((row) => row.status === "processing").map((row) => row.name);
+  const ready = rows
+    .filter((row) => row.status === "ready")
+    .map((row) => ({ id: row.id, name: row.name, pages: row.pages ?? [] }));
+  const tokens = ready.reduce((sum, row) => sum + estimateTokens(row.pages.join("\n")), 0);
+  const search = tokens > WHOLE_DOCUMENTS_TOKENS;
+  return {
+    text: t.documents.context({
+      whole: search ? [] : ready,
+      listed: search
+        ? ready.map((row) => ({ id: row.id, name: row.name, pageCount: row.pages.length }))
+        : [],
+      processing,
+    }),
+    search,
+  };
 }
 
 /**

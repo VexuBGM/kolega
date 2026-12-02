@@ -38,7 +38,8 @@ describe("docker-compose.yml", () => {
   it("има точно приложението, PostgreSQL и Docling", () => {
     const { services } = compose();
     expect(Object.keys(services).sort()).toEqual(["app", "db", "docling"]);
-    expect(services.db?.image).toMatch(/^postgres:\d+/);
+    // PostgreSQL с pgvector за търсенето в документите (#70).
+    expect(services.db?.image).toMatch(/^pgvector\/pgvector:pg\d+/);
   });
 
   it("приложението вади текста от документите с Docling в отделен контейнер, без порт навън", () => {
