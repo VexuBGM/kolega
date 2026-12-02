@@ -1,5 +1,6 @@
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import { REMEMBER_TOOL } from "../memory/agent-memory.ts";
 import type { ModelProvider } from "./layer.ts";
 
 /** Всичко, което AI SDK подава на модела при едно извикване: prompt, tools, избор на tool. */
@@ -129,6 +130,12 @@ export const ECHO_FAIL_MARK = "[грешка]";
 /** Съобщение с този знак кара ехо модела да вика tool, който не съществува, при всеки опит. */
 export const ECHO_BAD_TOOL_MARK = "[инструмент]";
 
+/**
+ * Съобщение с този знак кара ехо модела да запомни текста след знака с `remember_fact`
+ * и после да отговори както винаги.
+ */
+export const ECHO_REMEMBER_MARK = "[запомни]";
+
 export function echoAnswer(text: string): string {
   return `Чух те: „${text}“. Аз съм фалшивият модел за проби и отговарям без истински AI.`;
 }
@@ -158,11 +165,15 @@ export function createEchoProvider(options: { chunkDelayInMs: number }): ModelPr
         if (fails) {
           failedOnce.add(text);
         }
+        const remembered = text.split(ECHO_REMEMBER_MARK)[1]?.trim();
+        const answered = callOptions.prompt.at(-1)?.role === "tool";
         const answer = text.includes(ECHO_BAD_TOOL_MARK)
           ? { toolCalls: [{ toolName: "несъществуващ", input: {} }] }
-          : fails
-            ? { text: "Започвам да отговарям, но", error: "Ехо моделът падна нарочно." }
-            : echoAnswer(text);
+          : remembered && !answered
+            ? { toolCalls: [{ toolName: REMEMBER_TOOL, input: { fact: remembered } }] }
+            : fails
+              ? { text: "Започвам да отговарям, но", error: "Ехо моделът падна нарочно." }
+              : echoAnswer(text);
         return { stream: streamOf(answer, options.chunkDelayInMs) };
       },
     });

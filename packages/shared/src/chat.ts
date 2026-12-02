@@ -4,6 +4,15 @@ export type ChatColleague = {
   name: string;
 };
 
+/**
+ * Един въпрос между колеги в хода: кой кого е попитал. Имената са както в каталога,
+ * а главният колега е `KOLEGA`.
+ */
+export type ChatAsk = {
+  from: string;
+  to: string;
+};
+
 /** Едно съобщение в чата, както го вижда приложението. */
 export type ChatMessage = {
   id: number;
@@ -13,6 +22,10 @@ export type ChatMessage = {
   colleague?: ChatColleague | null;
   /** Имена на колеги, между които KOLEGA пита потребителя да избере (бутони). */
   choices?: string[];
+  /** Кои колеги са питани, докато се е писал отговорът (по реда им). */
+  asks?: ChatAsk[];
+  /** Строенето на колега, към което е съобщението (разговорът със строителя). */
+  buildId?: number;
   /** Момент на записване във формат ISO 8601. */
   createdAt: string;
 };
@@ -33,6 +46,7 @@ export type ChatSendRequest = {
  * - `user-message`: съобщението на потребителя е записано;
  * - `writer`: започва ново съобщение и казва кой го пише (`null` е KOLEGA);
  * - `text-delta`: следващото парче от отговора;
+ * - `asked`: колега (или KOLEGA) пита друг колега; показва се като кратък ред;
  * - `message`: записано е съобщение преди последното (казаното от KOLEGA преди предаване);
  * - `done`: отговорът е цял и е записан;
  * - `error`: моделът не успя; записаното дотук остава в историята. С `reason: "tool-calls"`
@@ -42,6 +56,7 @@ export type ChatStreamEvent =
   | { type: "user-message"; message: ChatMessage }
   | { type: "writer"; colleague: ChatColleague | null }
   | { type: "text-delta"; text: string }
+  | { type: "asked"; ask: ChatAsk }
   | { type: "message"; message: ChatMessage }
   | { type: "done"; message: ChatMessage }
   | { type: "error"; reason?: "tool-calls" };
