@@ -20,7 +20,10 @@ export async function loadVoice(db: Db, ownerId: string): Promise<string> {
   return rows[0]?.value || DEFAULT_VOICE;
 }
 
-/** Инструкциите (system prompt) на KOLEGA с дадения глас. */
-export function kolegaInstructions(voice: string): string {
-  return t.kolega.instructions(voice);
+/** Инструкциите (system prompt) на KOLEGA с дадения глас и каталога на колегите. */
+export function kolegaInstructions(
+  voice: string,
+  catalogue: { name: string; description: string }[] = [],
+): string {
+  return t.kolega.instructions(voice, catalogue);
 }

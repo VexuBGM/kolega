@@ -9,6 +9,17 @@ import type { Model } from "../models/layer.ts";
 export type AgentTool = {
   description: string;
   inputSchema: z.ZodType;
+  /**
+   * Дали доставчикът да държи модела строго по схемата. По подразбиране да. Изключва се
+   * за схеми с много незадължителни полета, които строгият режим на доставчика не приема;
+   * проверката със Zod в цикъла остава и за тях.
+   */
+  strict?: boolean;
+  /**
+   * Tool, който приключва хода на агента: след успешно изпълнение моделът не се вика пак,
+   * а резултатът казва с какво е викан (например предаване на разговора на друг).
+   */
+  final?: boolean;
   /** Вика се само с аргументи, минали проверката. Резултатът трябва да може да стане JSON. */
   execute(input: never): Promise<unknown>;
 };
@@ -24,6 +35,8 @@ export type AgentResult = {
   /** Колко пъти е викан моделът. */
   steps: number;
   usage: AgentUsage;
+  /** Tool-ът, който е приключил хода, с проверените му аргументи. Няма го при обикновен отговор. */
+  final?: { toolName: string; input: unknown };
 };
 
 type ToolResultPart = Extract<ModelMessage, { role: "tool" }>["content"][number];
@@ -65,6 +78,7 @@ function failed(message: string): ToolOutput {
  * - Моделът сам решава дали да вика tool (`auto`); никога не се принуждава (#18).
  * - Всяко извикване се проверява със Zod. Невалидни аргументи, непознат tool и грешка
  *   в самия tool се връщат на модела като резултат, за да се поправи в следващата стъпка.
+ * - Tool с `final` приключва хода след успешно изпълнение, без ново извикване на модела.
  * - Ако моделът сгреши извикването повече от два пъти подред, спира с `ToolCallError`.
  * - Грешка от модела излиза като грешка от функцията.
  */
@@ -85,7 +99,7 @@ export async function runAgent(options: {
       tool({
         description: entry.description,
         inputSchema: jsonSchema(z.toJSONSchema(entry.inputSchema)),
-        strict: true,
+        strict: entry.strict ?? true,
       }),
     ]),
   );
@@ -93,6 +107,7 @@ export async function runAgent(options: {
   const messages = [...options.messages];
   const usage: AgentUsage = { inputTokens: 0, outputTokens: 0 };
   let text = "";
+  let final: AgentResult["final"];
   /** Колко стъпки подред са имали сгрешено извикване и какво е било последното. */
   let badSteps = 0;
   let lastProblem = "";
@@ -125,6 +140,9 @@ export async function runAgent(options: {
     }
     try {
       const value = await entry.execute(parsed.data as never);
+      if (entry.final) {
+        final ??= { toolName: call.toolName, input: parsed.data };
+      }
       return { type: "json", value: (value ?? null) as never };
     } catch (error) {
       return failed(`Грешка при изпълнение на „${call.toolName}“: ${errorText(error)}`);
@@ -174,6 +192,9 @@ export async function runAgent(options: {
     usage.outputTokens += stepUsage.outputTokens ?? 0;
     text += stepText;
 
+    if (final) {
+      return { text, steps: step, usage, final };
+    }
     if (answered.length === 0) {
       return { text, steps: step, usage };
     }

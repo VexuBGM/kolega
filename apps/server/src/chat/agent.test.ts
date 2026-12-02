@@ -264,4 +264,85 @@ describe("цикъл на агента", () => {
 
     expect(result.usage).toEqual({ inputTokens: 20, outputTokens: 10 });
   });
+
+  describe("tool, който приключва хода", () => {
+    /** Tool, след който агентът спира, за да поеме друг (предаване). */
+    function passTool(): AgentTool {
+      return {
+        description: "Предава разговора.",
+        inputSchema: z.object({ to: z.enum(["Треньор"]) }),
+        final: true,
+        execute: async (input: { to: string }) => ({ passed: input.to }),
+      };
+    }
+
+    it("след него моделът не се вика пак и резултатът казва с какво е викан", async () => {
+      const { model, calls } = fakeModel([
+        {
+          text: "Това е за Треньора.",
+          toolCalls: [{ toolName: "pass", input: { to: "Треньор" } }],
+        },
+      ]);
+
+      const result = await runAgent({
+        model,
+        instructions: "",
+        messages: question,
+        tools: { pass: passTool() },
+      });
+
+      expect(calls).toHaveLength(1);
+      expect(result.final).toEqual({ toolName: "pass", input: { to: "Треньор" } });
+      expect(result.text).toBe("Това е за Треньора.");
+      expect(result.steps).toBe(1);
+    });
+
+    it("с невалидни аргументи не приключва хода: моделът получава грешката", async () => {
+      const { model, calls } = fakeModel([
+        { toolCalls: [{ toolName: "pass", input: { to: "Готвач" } }] },
+        "Нямам такъв колега.",
+      ]);
+
+      const result = await runAgent({
+        model,
+        instructions: "",
+        messages: question,
+        tools: { pass: passTool() },
+      });
+
+      expect(calls).toHaveLength(2);
+      expect(result.final).toBeUndefined();
+      expect(result.text).toBe("Нямам такъв колега.");
+      expect(toolResults(calls[1])[0]?.type).toBe("error-text");
+    });
+
+    it("отговор без такъв tool няма „final“", async () => {
+      const { model } = fakeModel(["5"]);
+
+      const result = await runAgent({ model, instructions: "", messages: question });
+
+      expect(result.final).toBeUndefined();
+    });
+  });
+
+  it("tool може да се обяви без строга схема, а по подразбиране е със строга", async () => {
+    const { model, calls } = fakeModel(["5"]);
+    const { tool } = sumTool();
+
+    await runAgent({
+      model,
+      instructions: "",
+      messages: question,
+      tools: { strict: tool, loose: { ...tool, strict: false } },
+    });
+
+    const sent = (calls[0]?.options.tools ?? []).map((entry) => [
+      entry.name,
+      entry.type === "function" && entry.strict,
+    ]);
+    expect(sent).toEqual([
+      ["strict", true],
+      ["loose", false],
+    ]);
+  });
 });

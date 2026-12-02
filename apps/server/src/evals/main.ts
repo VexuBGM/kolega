@@ -1,13 +1,15 @@
 import { loadConfig } from "../config.ts";
+import { runHandoffEval } from "./handoff.ts";
 import { fileLedger } from "./ledger.ts";
 import { runEvals } from "./run.ts";
 
 // `pnpm eval`: проверки с истински модел. Не е част от `pnpm check`.
-const result = await runEvals({
+const options = {
   config: loadConfig(process.env),
   env: process.env,
   ledger: fileLedger(".data/eval-spend.json"),
-  log: (line) => console.log(line),
-});
+  log: (line: string) => console.log(line),
+};
+const results = [await runEvals(options), await runHandoffEval(options)];
 
-process.exitCode = result.status === "failed" ? 1 : 0;
+process.exitCode = results.some((result) => result.status === "failed") ? 1 : 0;

@@ -11,6 +11,10 @@ export const bg = {
     placeholder: "Напиши съобщение…",
     send: "Изпрати",
     writing: "KOLEGA пише…",
+    /** Докато пише колега, а не KOLEGA. */
+    colleagueWriting: (name: string) => `${name} пише…`,
+    /** Името на групата бутони, с които се избира колега. */
+    choose: "Избери колега",
     retry: "Опитай пак",
     replyFailed: "KOLEGA не успя да отговори. Съобщението ти е запазено.",
     toolsFailed:

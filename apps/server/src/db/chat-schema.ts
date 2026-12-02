@@ -1,4 +1,4 @@
-import { index, integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
  * Историята на чата: по един ред за всяко съобщение, по реда на писане (`id` расте).
@@ -9,9 +9,13 @@ export const chatMessages = pgTable(
   {
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     ownerId: text("owner_id").notNull(),
-    /** `user` е потребителят, `assistant` е KOLEGA. */
+    /** `user` е потребителят, `assistant` е KOLEGA или колега (вж. `moduleId`). */
     role: text("role", { enum: ["user", "assistant"] }).notNull(),
     text: text("text").notNull(),
+    /** Модулът на колегата, написал отговора. Празно значи KOLEGA (или потребителя). */
+    moduleId: text("module_id"),
+    /** Имена на колеги, между които KOLEGA пита потребителя да избере. */
+    choices: jsonb("choices").$type<string[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("chat_messages_owner_idx").on(table.ownerId, table.id)],
