@@ -2,6 +2,8 @@
 <html lang="bg">
   <head>
     <meta charset="UTF-8" />
+    <!-- Панелите са в рамки. Рамка не може да бъде пратена извън адреса на приложението. -->
+    <meta http-equiv="Content-Security-Policy" content="frame-src 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KOLEGA</title>
     <!-- Слага запомнената тема преди първото рисуване. Ключът е същият като в src/lib/theme.ts. -->
