@@ -28,6 +28,9 @@ function Message(props: {
   );
 }
 
+/** Съобщение, което още се пише: от кого е и какво е дошло дотук. */
+type Live = { colleague: ChatColleague | null; text: string };
+
 /** Чатът с KOLEGA и колегите: записаният разговор, отговор на части и нов опит при грешка. */
 export function Chat({ api = chatApi }: { api?: ChatApi }) {
   /** Записаните съобщения. `null` значи, че разговорът още се зарежда. */
@@ -35,10 +38,11 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
   const [draft, setDraft] = useState("");
   /** Пратено съобщение, което сървърът още не е потвърдил, че е записал. */
   const [sending, setSending] = useState<string | null>(null);
-  /** Отговорът, докато се пише. Става записано съобщение чак когато е цял. */
-  const [streaming, setStreaming] = useState("");
-  /** Кой пише отговора в момента. `null` е KOLEGA. */
-  const [writer, setWriter] = useState<ChatColleague | null>(null);
+  /**
+   * Отговорът, докато се пише: по едно съобщение за всеки, който е писал в този ход
+   * (KOLEGA преди предаване, после колегата). Стават записани съобщения чак накрая.
+   */
+  const [live, setLive] = useState<Live[]>([]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<"load" | "send" | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -58,7 +62,7 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: превърта при всяка промяна на разговора
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
-  }, [messages, sending, streaming, busy, failure]);
+  }, [messages, sending, live, busy, failure]);
 
   // Краят остава на екрана и когато мястото за разговора се смали (клавиатура на телефон).
   useEffect(() => {
@@ -75,7 +79,6 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
   async function follow(start: (onEvent: (event: ChatStreamEvent) => void) => Promise<void>) {
     let saved = false;
     setBusy(true);
-    setWriter(null);
     setFailure(null);
     try {
       await start((event) => {
@@ -84,14 +87,17 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
           setSending(null);
           setMessages((list) => [...(list ?? []), event.message]);
         } else if (event.type === "writer") {
-          setWriter(event.colleague);
+          setLive((list) => [...list, { colleague: event.colleague, text: "" }]);
         } else if (event.type === "text-delta") {
-          setStreaming((text) => text + event.text);
+          setLive((list) => {
+            const last = list.at(-1) ?? { colleague: null, text: "" };
+            return [...list.slice(0, -1), { ...last, text: last.text + event.text }];
+          });
         } else if (event.type === "message" || event.type === "done") {
-          setStreaming("");
+          setLive([]);
           setMessages((list) => [...(list ?? []), event.message]);
         } else {
-          setStreaming("");
+          setLive([]);
         }
       });
       return true;
@@ -99,7 +105,7 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
       // Прекъсната връзка. Ако съобщението е записано, остава в разговора за нов опит.
       return saved;
     } finally {
-      setStreaming("");
+      setLive([]);
       setBusy(false);
     }
   }
@@ -123,6 +129,8 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
   }
 
   // Последното съобщение е на потребителя и никой не му отговаря: моделът не е успял.
+  const written = live.filter((part) => part.text !== "");
+  const writer = live.at(-1)?.colleague ?? null;
   const unanswered = !busy && sending === null && messages?.at(-1)?.role === "user";
   // KOLEGA пита кой колега да поеме: бутоните са само под последното съобщение.
   const choices = !busy && sending === null ? (messages?.at(-1)?.choices ?? []) : [];
@@ -148,9 +156,16 @@ export function Chat({ api = chatApi }: { api?: ChatApi }) {
             />
           ))}
           {sending !== null && <Message from="user" text={sending} />}
-          {streaming !== "" && (
-            <Message from="assistant" text={streaming} colleague={writer} streaming />
-          )}
+          {written.map((part, index) => (
+            <Message
+              // biome-ignore lint/suspicious/noArrayIndexKey: списъкът само расте, докато се пише
+              key={index}
+              from="assistant"
+              text={part.text}
+              colleague={part.colleague}
+              streaming={index === written.length - 1}
+            />
+          ))}
         </ul>
         {choices.length > 0 && (
           // biome-ignore lint/a11y/useSemanticElements: група бутони, не полета на форма

@@ -313,8 +313,7 @@ describe("Chat", () => {
       reply.emit({ type: "text-delta", text: "Това е за Треньора." });
       expect(shown().at(-1)).toEqual(["assistant", "KOLEGAТова е за Треньора."]);
 
-      // KOLEGA предава: неговото съобщение е записано, а следващото го пише Треньорът.
-      reply.emit({ type: "message", message: message("assistant", "Това е за Треньора.") });
+      // KOLEGA предава: следващото съобщение го пише Треньорът.
       reply.emit({ type: "writer", colleague: coach });
       expect(screen.getByRole("status").textContent).toBe("Треньор пише…");
       reply.emit({ type: "text-delta", text: "Записах" });
@@ -323,6 +322,8 @@ describe("Chat", () => {
         ["assistant", "ТреньорЗаписах"],
       ]);
 
+      // Накрая идват записаните съобщения и заместват писаното дотук.
+      reply.emit({ type: "message", message: message("assistant", "Това е за Треньора.") });
       reply.emit({
         type: "done",
         message: { ...message("assistant", "Записах 5 км."), colleague: coach },
@@ -333,6 +334,24 @@ describe("Chat", () => {
         ["assistant", "KOLEGAТова е за Треньора."],
         ["assistant", "ТреньорЗаписах 5 км."],
       ]);
+    });
+
+    it("при грешка след предаване писаното изчезва и остава „Опитай пак“", async () => {
+      const { api, stream } = fakeApi([intro]);
+      render(<Chat api={api} />);
+
+      await write("днес бягах 5 км");
+      const reply = await stream(0);
+      reply.emit({ type: "user-message", message: message("user", "днес бягах 5 км") });
+      reply.emit({ type: "writer", colleague: null });
+      reply.emit({ type: "text-delta", text: "Това е за Треньора." });
+      reply.emit({ type: "writer", colleague: coach });
+      reply.emit({ type: "text-delta", text: "Запис" });
+      reply.emit({ type: "error" });
+      await reply.finish();
+
+      expect(shown().at(-1)).toEqual(["user", "днес бягах 5 км"]);
+      expect(screen.getByRole("button", { name: t.chat.retry })).toBeTruthy();
     });
 
     it("когато KOLEGA пита кой колега, има бутон за всеки и изборът се праща", async () => {

@@ -203,6 +203,11 @@ describe("колега в чата", () => {
       const between = list.find((event) => event.type === "message");
       expect(between).toMatchObject({ message: { text: "Това е за Треньора.", colleague: null } });
       expect(done(list)).toMatchObject({ colleague: { name: "Треньор" } });
+      // Всяко от двете съобщения е обявено с автора си, преди да тръгне текстът му.
+      expect(list.filter((event) => event.type === "writer")).toEqual([
+        { type: "writer", colleague: null },
+        { type: "writer", colleague: { id: coachId, name: "Треньор" } },
+      ]);
       expect(
         (await history(app)).slice(1).map((message) => [message.colleague?.name, message.text]),
       ).toEqual([
@@ -210,6 +215,33 @@ describe("колега в чата", () => {
         [undefined, "Това е за Треньора."],
         ["Треньор", "Браво за бягането!"],
       ]);
+    });
+  });
+
+  describe("грешка по средата на предаване", () => {
+    it("нищо от хода не се записва и новият опит минава целия път пак", async () => {
+      const said = { text: "Това е за Треньора.", ...handoff("Треньор") };
+      const { app, calls } = appWith({
+        kolega: [said, said],
+        colleague: [{ error: "моделът е претоварен" }, "Браво за бягането!"],
+      });
+      await history(app);
+
+      const failed = await send(app, "днес бягах");
+
+      expect(failed.at(-1)).toEqual({ type: "error" });
+      // Последното в разговора е съобщението на потребителя: то чака нов опит.
+      expect((await history(app)).at(-1)).toMatchObject({ role: "user", text: "днес бягах" });
+
+      const retried = await app.request("/api/chat/retry", { method: "POST" });
+
+      expect(retried.status).toBe(200);
+      expect(await retried.text()).toContain('"type":"done"');
+      expect((await history(app)).slice(2).map((message) => message.text)).toEqual([
+        "Това е за Треньора.",
+        "Браво за бягането!",
+      ]);
+      expect(calls.kolega).toHaveLength(2);
     });
   });
 

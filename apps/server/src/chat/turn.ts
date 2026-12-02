@@ -71,6 +71,8 @@ export async function runTurn(
     listCatalogue(deps.db, ownerId),
   ]);
   const saved: ChatMessage[] = [];
+  /** Казаното преди предаване. Записва се чак с отговора, за да може неуспешен ход да се опита пак. */
+  const kept: { text: string; colleague: ChatColleague | null }[] = [];
   /** Кои колеги вече са участвали в този ход. */
   const took = new Set<string>();
   let kolegaTook = false;
@@ -113,19 +115,25 @@ export async function runTurn(
     return reply;
   }
 
-  /** Записва последното съобщение за хода и го обявява като край на отговора. */
+  /**
+   * Записва съобщенията от хода и обявява края на отговора. Казаното преди предаване
+   * остава като отделно съобщение на този, който го е казал.
+   */
   async function finish(text: string, details: ReplyDetails): Promise<TurnResult> {
     if (text.trim() === "") {
       throw new Error("Моделът върна празен отговор.");
+    }
+    for (const earlier of kept) {
+      const message = await save(earlier.text, { colleague: earlier.colleague });
+      await emit({ type: "message", message });
     }
     await emit({ type: "done", message: await save(text, details) });
     return { messages: saved };
   }
 
-  /** Казаното преди предаване остава като отделно съобщение на този, който го е казал. */
-  async function keep(text: string, colleague: ChatColleague | null) {
+  function keep(text: string, colleague: ChatColleague | null) {
     if (text.trim() !== "") {
-      await emit({ type: "message", message: await save(text, { colleague }) });
+      kept.push({ text, colleague });
     }
   }
 
@@ -150,7 +158,7 @@ export async function runTurn(
           choices: names,
         });
       }
-      await keep(reply.text, null);
+      keep(reply.text, null);
       active = next;
       continue;
     }
@@ -177,7 +185,7 @@ export async function runTurn(
     if (reply.final?.toolName !== RETURN_TOOL) {
       return finish(reply.text, { colleague });
     }
-    await keep(reply.text, colleague);
+    keep(reply.text, colleague);
     active = null;
   }
 }
