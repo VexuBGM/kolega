@@ -1,4 +1,8 @@
 import { Chat } from "@/features/chat/Chat";
+import {
+  ColleagueChatScreen,
+  colleagueChatIdFromPath,
+} from "@/features/colleagues/ColleagueChatScreen";
 import { ColleagueList, colleagueIdFromPath } from "@/features/colleagues/ColleagueList";
 import { ColleagueScreen } from "@/features/colleagues/ColleagueScreen";
 import { HealthStatus } from "@/features/health/HealthStatus";
@@ -21,6 +25,10 @@ export function App() {
   }
   if (window.location.pathname === PANEL_CATALOG_PATH) {
     return <PanelCatalog />;
+  }
+  const chatId = colleagueChatIdFromPath(window.location.pathname);
+  if (chatId) {
+    return <ColleagueChatScreen moduleId={chatId} />;
   }
   const colleagueId = colleagueIdFromPath(window.location.pathname);
   if (colleagueId) {

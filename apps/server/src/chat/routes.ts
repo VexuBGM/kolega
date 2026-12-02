@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import { LOCAL_OWNER } from "../db/owner.ts";
+import { listCatalogue } from "../modules/store.ts";
 import { ToolCallError } from "./agent.ts";
 import { addMessage, listMessages, openChat } from "./store.ts";
 import { runTurn, type TurnDeps } from "./turn.ts";
@@ -19,7 +20,7 @@ export function chatRoutes(deps: TurnDeps) {
    * Отговорът на KOLEGA или на колега като поток от събития, по едно на ред. Отговорът се
    * записва чак когато е цял; при грешка от модела записаното дотук остава и може да се опита пак.
    */
-  function streamReply(c: Context, saved: ChatMessage | undefined) {
+  function streamReply(c: Context, saved: ChatMessage | undefined, chat?: string) {
     c.header("content-type", "application/x-ndjson; charset=utf-8");
     c.header("cache-control", "no-cache");
     return stream(c, async (out) => {
@@ -34,7 +35,7 @@ export function chatRoutes(deps: TurnDeps) {
         await emit({ type: "user-message", message: saved });
       }
       try {
-        await runTurn(deps, ownerId, { emit });
+        await runTurn(deps, ownerId, { emit, chat });
       } catch (error) {
         // Причината остава тук: към браузъра не тръгва текст от доставчика на модела.
         console.error("Чатът не успя да отговори:", error);
@@ -47,27 +48,57 @@ export function chatRoutes(deps: TurnDeps) {
     });
   }
 
-  app.get("/", async (c) => {
-    const messages = await openChat(deps.db, ownerId);
-    return c.json({ messages } satisfies ChatHistoryResponse);
-  });
+  /** Колегата с отделен чат. Няма го (или е в кошчето): `undefined`. */
+  async function colleagueChat(moduleId: string): Promise<string | undefined> {
+    const catalogue = await listCatalogue(deps.db, ownerId);
+    return catalogue.some((entry) => entry.moduleId === moduleId) ? moduleId : undefined;
+  }
 
-  app.post("/messages", async (c) => {
+  /** Съобщение от потребителя в главния чат (`chat` липсва) или в отделния чат на колега. */
+  async function send(c: Context, chat?: string) {
     const body = sendRequest.safeParse(await c.req.json().catch(() => undefined));
     if (!body.success) {
       return c.json({ error: "invalid-message" }, 400);
     }
-    const saved = await addMessage(deps.db, ownerId, "user", body.data.text);
-    return streamReply(c, saved);
-  });
+    const saved = await addMessage(deps.db, ownerId, "user", body.data.text, { chat });
+    return streamReply(c, saved, chat);
+  }
 
   /** Нов опит за отговор на последното съобщение, останало без отговор. */
-  app.post("/retry", async (c) => {
-    const history = await listMessages(deps.db, ownerId);
+  async function retry(c: Context, chat?: string) {
+    const history = await listMessages(deps.db, ownerId, chat ?? null);
     if (history.at(-1)?.role !== "user") {
       return c.json({ error: "nothing-to-retry" }, 409);
     }
-    return streamReply(c, undefined);
+    return streamReply(c, undefined, chat);
+  }
+
+  app.get("/", async (c) => {
+    const messages = await openChat(deps.db, ownerId);
+    return c.json({ messages } satisfies ChatHistoryResponse);
+  });
+  app.post("/messages", (c) => send(c));
+  app.post("/retry", (c) => retry(c));
+
+  /**
+   * Отделният чат на колега (#67): съобщенията са само негови, а записите и паметта
+   * са общи с главния чат. Започва празен, без представяне.
+   */
+  app.get("/kolegi/:moduleId", async (c) => {
+    const chat = await colleagueChat(c.req.param("moduleId"));
+    if (!chat) {
+      return c.json({ error: "not-found" }, 404);
+    }
+    const messages = await listMessages(deps.db, ownerId, chat);
+    return c.json({ messages } satisfies ChatHistoryResponse);
+  });
+  app.post("/kolegi/:moduleId/messages", async (c) => {
+    const chat = await colleagueChat(c.req.param("moduleId"));
+    return chat ? send(c, chat) : c.json({ error: "not-found" }, 404);
+  });
+  app.post("/kolegi/:moduleId/retry", async (c) => {
+    const chat = await colleagueChat(c.req.param("moduleId"));
+    return chat ? retry(c, chat) : c.json({ error: "not-found" }, 404);
   });
 
   return app;
