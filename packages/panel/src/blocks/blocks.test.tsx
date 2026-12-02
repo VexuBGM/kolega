@@ -109,6 +109,8 @@ const CASES: { [Name in keyof Blocks]: Case<Name> } = {
   },
 };
 
+const ALL: Record<string, unknown> = { ...blocks };
+
 let consoleErrors: unknown[][] = [];
 
 beforeEach(() => {
@@ -141,7 +143,7 @@ describe("каталог на панела", () => {
   });
 
   for (const [name, testCase] of Object.entries(CASES)) {
-    const Block = blocks[name as keyof Blocks] as ComponentType<Record<string, unknown>>;
+    const Block = ALL[name] as ComponentType<Record<string, unknown>>;
 
     it(`${name} се показва с примерни данни`, () => {
       const { container } = render(<Block {...testCase.sample} />);

@@ -3,6 +3,7 @@ import { ColleagueList, colleagueIdFromPath } from "@/features/colleagues/Collea
 import { ColleagueScreen } from "@/features/colleagues/ColleagueScreen";
 import { HealthStatus } from "@/features/health/HealthStatus";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
+import { PANEL_CATALOG_PATH, PanelCatalog } from "@/features/panel/PanelCatalog";
 import { Showcase } from "@/features/showcase/Showcase";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
 
@@ -12,6 +13,9 @@ export const SHOWCASE_PATH = "/komponenti";
 export function App() {
   if (window.location.pathname === SHOWCASE_PATH) {
     return <Showcase />;
+  }
+  if (window.location.pathname === PANEL_CATALOG_PATH) {
+    return <PanelCatalog />;
   }
   const colleagueId = colleagueIdFromPath(window.location.pathname);
   if (colleagueId) {

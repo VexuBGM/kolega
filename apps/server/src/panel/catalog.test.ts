@@ -17,15 +17,15 @@ async function exportedBlocks(): Promise<string[]> {
     .sort();
 }
 
-/** Компонентите, написани във файловете с блокове, дори ако не са изнесени. */
+/** Компонентите във файловете с блокове (по един блок на файл с главна буква), дори неизнесени. */
 async function writtenBlocks(): Promise<string[]> {
-  const files = (await readdir(blocksDir)).filter(
-    (file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx"),
-  );
+  const files = (await readdir(blocksDir)).filter((file) => /^[A-Z]\w*\.tsx$/.test(file));
   const names: string[] = [];
   for (const file of files) {
     const source = await readFile(join(blocksDir, file), "utf8");
-    names.push(...[...source.matchAll(/^export function (\w+)\(/gm)].map((match) => match[1] ?? ""));
+    names.push(
+      ...[...source.matchAll(/^export function (\w+)\(/gm)].map((match) => match[1] ?? ""),
+    );
   }
   return names.sort();
 }

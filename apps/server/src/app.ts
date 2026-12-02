@@ -5,6 +5,7 @@ import { type Db, pingDatabase } from "./db/client.ts";
 import { DEFAULT_MODELS } from "./models/config.ts";
 import { createModelLayer, defaultProviders, type ModelLayer } from "./models/layer.ts";
 import { buildPanel, type PanelBuilder } from "./panel/build.ts";
+import { panelCatalogRoutes } from "./panel/catalog.ts";
 import { moduleRoutes } from "./panel/routes.ts";
 import { serveWeb } from "./web.ts";
 
@@ -37,6 +38,11 @@ export function createApp(deps: {
   app.route(
     "/api/modules",
     moduleRoutes({ db: deps.db, buildPanel: deps.buildPanel ?? buildPanel }),
+  );
+
+  app.route(
+    "/api/panel-catalog",
+    panelCatalogRoutes({ buildPanel: deps.buildPanel ?? buildPanel }),
   );
 
   // Последно: поднасянето на приложението хваща всички адреси извън `/api`.
