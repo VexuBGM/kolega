@@ -10,7 +10,8 @@ import { Chat } from "@/features/chat/Chat";
 import { t } from "@/i18n/bg";
 import type { ChatApi } from "@/lib/chat-api";
 import type { DocumentsApi, UploadOutcome } from "@/lib/documents-api";
-import { ColleagueSettings } from "./ColleagueSettings";
+import type { ColleaguesApi } from "@/lib/settings-api";
+import { DocumentSettings } from "./DocumentSettings";
 import { DocumentViewer } from "./DocumentViewer";
 import { MessageText } from "./MessageText";
 import { documentPage } from "./pages";
@@ -75,9 +76,9 @@ describe("линк към страница от документ", () => {
     expect(link.parentElement?.textContent).toBe("Интервали 6 по 400 м стр. 3 и почивка.");
   });
 
-  it("документите на колега са на свой адрес до екрана му", () => {
-    expect(documentPage({ pathname: "/kolegi/coach-1/dokumenti", search: "" })).not.toBeNull();
+  it("друг адрес не е страница на документ", () => {
     expect(documentPage({ pathname: "/kolegi/coach-1", search: "" })).toBeNull();
+    expect(documentPage({ pathname: "/nastroiki", search: "" })).toBeNull();
   });
 
   it("адресът на линка отваря прегледа на тази страница", () => {
@@ -100,7 +101,8 @@ describe("линк към страница от документ", () => {
     const current = await screen.findByRole("region", { name: t.documents.page(3) });
     expect(current.getAttribute("aria-current")).toBe("page");
     expect(current.textContent).toContain("Три: интервали");
-    expect(scrolled).toEqual(["str-3"]);
+    // Превъртането е в effect след показването.
+    await waitFor(() => expect(scrolled).toEqual(["str-3"]));
     expect(screen.getAllByTestId("document-page")).toHaveLength(5);
     const file = screen.getByRole("link", { name: t.documents.openFile });
     expect(file.getAttribute("href")).toBe("/api/documents/doc-1/file#page=3");
@@ -195,7 +197,14 @@ describe("прикачване в чата", () => {
   });
 });
 
-describe("документите в настройките на колегата", () => {
+describe("документите в страницата с настройки", () => {
+  const colleagues = {
+    list: vi.fn(async () => [{ id: coach.id, name: coach.name, description: "" }]),
+    trash: vi.fn(async () => []),
+    remove: vi.fn(async () => {}),
+    restore: vi.fn(async () => {}),
+  } as unknown as ColleaguesApi;
+
   it("изтриване с потвърждение: документът отива в кошчето и се връща оттам", async () => {
     let state: ColleagueDocumentsResponse = {
       colleague: coach,
@@ -211,15 +220,18 @@ describe("документите в настройките на колегата
         state = { ...state, documents: [documentInfo()], trash: [] };
       }),
     });
-    render(<ColleagueSettings id={coach.id} api={api} />);
+    render(<DocumentSettings colleagues={colleagues} api={api} />);
 
-    const list = await screen.findByRole("list", { name: t.documents.documents });
+    const card = await screen.findByRole("region", { name: t.documents.ofColleague(coach.name) });
+    const list = within(card).getByRole("list", { name: t.documents.documents });
     expect(within(list).getByRole("link", { name: "plan.pdf" }).getAttribute("href")).toBe(
       "/dokumenti/doc-1?str=1",
     );
     expect(list.textContent).toContain(t.documents.pages(5));
 
-    fireEvent.click(within(list).getByRole("button", { name: t.documents.remove }));
+    fireEvent.click(
+      within(list).getByRole("button", { name: t.documents.removeLabel("plan.pdf") }),
+    );
     const confirm = screen.getByRole("alertdialog");
     expect(confirm.textContent).toContain(t.documents.confirmRemove("plan.pdf"));
     expect(api.remove).not.toHaveBeenCalled();
@@ -232,7 +244,9 @@ describe("документите в настройките на колегата
     expect(screen.getByRole("list", { name: t.documents.documents }).textContent).toBe("");
 
     await act(async () => {
-      fireEvent.click(within(trash).getByRole("button", { name: t.documents.restore }));
+      fireEvent.click(
+        within(trash).getByRole("button", { name: t.documents.restoreLabel("plan.pdf") }),
+      );
     });
     expect(api.restore).toHaveBeenCalledWith("doc-1");
     await waitFor(() =>
@@ -246,8 +260,10 @@ describe("документите в настройките на колегата
     const api = fakeDocuments({
       list: vi.fn(async () => ({ colleague: coach, documents: [documentInfo()], trash: [] })),
     });
-    render(<ColleagueSettings id={coach.id} api={api} />);
-    fireEvent.click(await screen.findByRole("button", { name: t.documents.remove }));
+    render(<DocumentSettings colleagues={colleagues} api={api} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: t.documents.removeLabel("plan.pdf") }),
+    );
     fireEvent.click(screen.getByRole("button", { name: t.documents.cancel }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(api.remove).not.toHaveBeenCalled();

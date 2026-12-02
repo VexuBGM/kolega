@@ -1,0 +1,56 @@
+name: docling
+
+# Проверка на извличането на текст срещу истинския Docling (`pnpm test:docling`).
+# Образът е голям, затова върви само когато се пипа кодът на документите или Docling.
+on:
+  pull_request:
+    paths:
+      - "apps/server/src/documents/**"
+      - "docker-compose.yml"
+      - ".github/workflows/docling.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: docling-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  docling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Само за да мине проверката на docker-compose.yml: базата тук не се пуска.
+      POSTGRES_PASSWORD: unused
+      KOLEGA_ENV_FILE: /tmp/kolega-docling.env
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Docling от docker-compose.yml, с порт само към тази машина, за да го стигне тестът.
+      - name: Пускане на Docling
+        run: |
+          touch "$KOLEGA_ENV_FILE"
+          printf 'services:\n  docling:\n    ports:\n      - "127.0.0.1:5001:5001"\n' > /tmp/docling-port.yml
+          docker compose -f docker-compose.yml -f /tmp/docling-port.yml up --detach docling
+      - name: Чакане Docling да е готов
+        run: |
+          for attempt in $(seq 1 120); do
+            if curl --silent --fail http://localhost:5001/health; then
+              echo
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose logs docling
+          exit 1
+      - run: pnpm test:docling
+      - name: Логът на Docling при грешка
+        if: failure()
+        run: docker compose logs docling

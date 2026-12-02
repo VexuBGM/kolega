@@ -12,12 +12,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
-import { chatMessages } from "../db/schema.ts";
+import { chatMessages, documents as documentsTable } from "../db/schema.ts";
 import { t } from "../i18n/bg.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fake.ts";
 import { createModelLayer, defaultProviders } from "../models/layer.ts";
 import { ensureSampleModule, loadModuleSpec } from "../modules/store.ts";
+import { WHOLE_DOCUMENTS_TOKENS } from "./context.ts";
 import { fakeExtractor, type TextExtractor } from "./extract.ts";
 import { createDocumentService, type DocumentService } from "./service.ts";
 import { makeTextPdf } from "./test-pdf.ts";
@@ -360,6 +361,108 @@ describe("документи на колега", () => {
     expect(system).not.toContain(id);
     expect(system).not.toContain("plan.pdf");
     expect((await listOf(app, financesId)).documents).toEqual([]);
+  });
+
+  it("колега, изтрит завинаги от кошчето, отнася документите си: редовете и файловете", async () => {
+    const financesId = (
+      await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES })
+    ).moduleId;
+    const { app, documents } = appWith();
+    const coachDocument = await readyPlan(app, documents);
+    const financesDocument = (
+      await uploaded(app, "smetki.pdf", makeTextPdf(["Ток 80 лв."]), financesId)
+    ).document?.id as string;
+    await documents.idle();
+
+    const trashed = await app.request("/api/trash", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ moduleId: financesId }),
+    });
+    expect(trashed.status).toBe(204);
+    // В кошчето колегата още си пази документа.
+    expect((await readdir(dir)).sort()).toEqual([coachDocument, financesDocument].sort());
+
+    now = new Date(NOW.getTime() + 31 * DAY);
+    expect((await app.request("/api/trash")).status).toBe(200);
+    const left = await database.db.select({ id: documentsTable.id }).from(documentsTable);
+    expect(left.map((row) => row.id)).toEqual([coachDocument]);
+    expect(await readdir(dir)).toEqual([coachDocument]);
+  });
+
+  it("документи над 50K tokens: съдържанието не влиза в контекста, а името и указанието влизат", async () => {
+    // Всяка страница е малко над половината от границата: първият влиза цял, вторият не.
+    const half = "дума ".repeat(Math.ceil((WHOLE_DOCUMENTS_TOKENS * 3) / 5 / 2) + 10);
+    const pages = (marker: string) => [`${marker} ${half}`];
+    const extractor: TextExtractor = async (input) =>
+      pages(input.name === "malak.txt" ? "МАЛЪК" : "ГОЛЯМ");
+    const { app, calls, documents } = appWith({ colleague: ["Добре."] }, extractor);
+    await uploaded(app, "malak.txt", new TextEncoder().encode("1"), coachId);
+    await uploaded(app, "golyam.txt", new TextEncoder().encode("2"), coachId);
+    await documents.idle();
+
+    await send(app, "Треньор, какво пише в документите?");
+    const system = systemOf(calls.colleague[0]);
+    expect(system).toContain("МАЛЪК");
+    expect(system).not.toContain("ГОЛЯМ");
+    expect(system).toContain("Твърде големи са, за да ги прочетеш цели");
+    expect(system).toContain("„golyam.txt“");
+  });
+
+  it("тяло над 50 MB се отказва с 413, преди файлът да се прочете", async () => {
+    const { app } = appWith();
+    const total = 60 * 1024 * 1024;
+    const chunk = new Uint8Array(1024 * 1024);
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent >= total) {
+          controller.close();
+          return;
+        }
+        sent += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+    });
+    const response = await app.request("/api/documents", {
+      method: "POST",
+      headers: {
+        "content-type": "multipart/form-data; boundary=x",
+        "content-length": String(total),
+      },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "too-big" });
+    expect(sent).toBeLessThan(total);
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it("качено в отделния чат на колега: съобщенията са там, не в главния чат", async () => {
+    const { app, documents } = appWith();
+    const form = new FormData();
+    form.append("file", new File([makeTextPdf(PLAN_PAGES)], "plan.pdf"));
+    form.append("chat", coachId);
+    const response = await app.request("/api/documents", { method: "POST", body: form });
+    expect(response.status).toBe(201);
+    await documents.idle();
+
+    const own = (await (
+      await app.request(`/api/chat/kolegi/${coachId}`)
+    ).json()) as ChatHistoryResponse;
+    expect(own.messages.map((message) => message.text)).toEqual([
+      t.documents.attached("plan.pdf"),
+      t.documents.received("plan.pdf"),
+      t.documents.ready("plan.pdf"),
+    ]);
+    expect((await history(app)).map((message) => message.text)).not.toContain(
+      t.documents.ready("plan.pdf"),
+    );
+    const processing = (await (
+      await app.request(`/api/documents/processing?chat=${coachId}`)
+    ).json()) as { lastMessageId: number };
+    expect(processing.lastMessageId).toBe(own.messages.at(-1)?.id);
   });
 
   it("документ, даден на KOLEGA: пита на кой колега да го даде, предлага най-подходящия и го дава на избрания", async () => {

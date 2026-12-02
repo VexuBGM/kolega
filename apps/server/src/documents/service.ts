@@ -78,14 +78,16 @@ export function createDocumentService(deps: DocumentDeps) {
     return entry ? { id: entry.moduleId, name: entry.name } : null;
   }
 
+  /** Съобщение в чата, в който е даден документът: главният или отделният чат на колега. */
   async function say(
-    ownerId: string,
+    place: { ownerId: string; chat: string | null },
     text: string,
     colleague: ChatColleague | null,
     choices?: string[],
   ) {
-    return addMessage(db, ownerId, "assistant", text, {
+    return addMessage(db, place.ownerId, "assistant", text, {
       colleague,
+      chat: place.chat,
       ...(choices ? { choices } : {}),
     });
   }
@@ -112,15 +114,15 @@ export function createDocumentService(deps: DocumentDeps) {
         });
         if (pages.length > DOCUMENT_LIMITS.maxPages) {
           await update(row.id, { status: "failed" });
-          await say(row.ownerId, t.documents.tooManyPages(row.name), colleague);
+          await say(row, t.documents.tooManyPages(row.name), colleague);
           return;
         }
         await update(row.id, { status: "ready", pages });
-        await say(row.ownerId, t.documents.ready(row.name), colleague);
+        await say(row, t.documents.ready(row.name), colleague);
       } catch (error) {
         console.error(`Документът „${row.name}“ не можа да се обработи:`, error);
         await update(row.id, { status: "failed" }).catch(() => {});
-        await say(row.ownerId, t.documents.failed(row.name), colleague).catch(() => {});
+        await say(row, t.documents.failed(row.name), colleague).catch(() => {});
       }
     })();
     running.add(job);
@@ -143,18 +145,18 @@ export function createDocumentService(deps: DocumentDeps) {
       );
     if (others.some((other) => other.sha256 === row.sha256)) {
       await discard(row);
-      return say(row.ownerId, t.documents.alreadyUploaded(row.name), colleague);
+      return say(row, t.documents.alreadyUploaded(row.name), colleague);
     }
     const sameName = others.find((other) => other.name === row.name);
     if (sameName) {
       await update(row.id, { moduleId: colleague.id, replaces: sameName.id });
-      return say(row.ownerId, t.documents.sameName(row.name), colleague, [
+      return say(row, t.documents.sameName(row.name), colleague, [
         t.documents.replace,
         t.documents.keepOld,
       ]);
     }
     const started = await update(row.id, { moduleId: colleague.id, status: "processing" });
-    const message = await say(row.ownerId, t.documents.received(row.name), colleague);
+    const message = await say(row, t.documents.received(row.name), colleague);
     process(started, colleague);
     return message;
   }
@@ -187,17 +189,23 @@ export function createDocumentService(deps: DocumentDeps) {
   return {
     async upload(
       ownerId: string,
-      input: { name: string; bytes: Uint8Array; colleagueId: string | null },
+      input: {
+        name: string;
+        bytes: Uint8Array;
+        colleagueId: string | null;
+        /** Отделният чат на колега, от който е качен. Там документът е само негов. */
+        chat?: string | null;
+      },
     ): Promise<UploadResult> {
+      const place = { ownerId, chat: input.chat ?? null };
       const refused = checkUpload(input.name, input.bytes);
       if (refused) {
         return { ok: false, error: refused };
       }
       const catalogue = await listCatalogue(db, ownerId);
+      const colleagueId = place.chat ?? input.colleagueId;
       const target =
-        input.colleagueId === null
-          ? null
-          : catalogue.find((entry) => entry.moduleId === input.colleagueId);
+        colleagueId === null ? null : catalogue.find((entry) => entry.moduleId === colleagueId);
       if (target === undefined) {
         return { ok: false, error: "unknown-colleague" };
       }
@@ -216,15 +224,20 @@ export function createDocumentService(deps: DocumentDeps) {
           size: input.bytes.byteLength,
           sha256: createHash("sha256").update(input.bytes).digest("hex"),
           status: "awaiting",
+          chat: place.chat,
         })
         .returning();
       const created = row as Row;
-      const messages = [await addMessage(db, ownerId, "user", t.documents.attached(input.name))];
+      const messages = [
+        await addMessage(db, ownerId, "user", t.documents.attached(input.name), {
+          chat: place.chat,
+        }),
+      ];
 
       if (target === null) {
         if (catalogue.length === 0) {
           await discard(created);
-          messages.push(await say(ownerId, t.documents.noColleagues(input.name), null));
+          messages.push(await say(place, t.documents.noColleagues(input.name), null));
           return { ok: true, response: { messages, document: null } };
         }
         const suggested = await suggest(input.name, catalogue);
@@ -233,7 +246,7 @@ export function createDocumentService(deps: DocumentDeps) {
           ? [suggested, ...choices.filter((name) => name !== suggested)]
           : choices;
         messages.push(
-          await say(ownerId, t.documents.whichColleague(input.name, suggested), null, ordered),
+          await say(place, t.documents.whichColleague(input.name, suggested), null, ordered),
         );
         return { ok: true, response: { messages, document: info(created, null) } };
       }
@@ -252,7 +265,11 @@ export function createDocumentService(deps: DocumentDeps) {
      * да го даде или да замени ли стария. Връща отговора в чата или `null`, ако
      * съобщението не е такъв отговор и чатът продължава както обикновено.
      */
-    async answer(ownerId: string, text: string): Promise<ChatMessage | null> {
+    async answer(
+      ownerId: string,
+      text: string,
+      chat: string | null = null,
+    ): Promise<ChatMessage | null> {
       const [pending] = await db
         .select()
         .from(documents)
@@ -261,6 +278,7 @@ export function createDocumentService(deps: DocumentDeps) {
             eq(documents.ownerId, ownerId),
             eq(documents.status, "awaiting"),
             isNull(documents.deletedAt),
+            chat === null ? isNull(documents.chat) : eq(documents.chat, chat),
           ),
         )
         .orderBy(desc(documents.createdAt))
@@ -269,7 +287,7 @@ export function createDocumentService(deps: DocumentDeps) {
         return null;
       }
       // Отговор е само избор от бутоните под последния въпрос.
-      const history = await listMessages(db, ownerId);
+      const history = await listMessages(db, ownerId, chat);
       const question = history.findLast((message) => message.role === "assistant");
       if (!question?.choices?.includes(text)) {
         return null;
@@ -285,7 +303,7 @@ export function createDocumentService(deps: DocumentDeps) {
       }
       if (text === t.documents.keepOld) {
         await discard(pending);
-        return say(ownerId, t.documents.keptOld(pending.name), colleague);
+        return say(pending, t.documents.keptOld(pending.name), colleague);
       }
       if (text !== t.documents.replace) {
         return null;
@@ -294,7 +312,7 @@ export function createDocumentService(deps: DocumentDeps) {
         await update(pending.replaces, { deletedAt: deps.now() });
       }
       const started = await update(pending.id, { status: "processing", replaces: null });
-      const message = await say(ownerId, t.documents.replaced(pending.name), colleague);
+      const message = await say(pending, t.documents.replaced(pending.name), colleague);
       process(started, colleague);
       return message;
     },
@@ -383,7 +401,10 @@ export function createDocumentService(deps: DocumentDeps) {
      * Колко документа още се обработват и кое е последното съобщение в чата: така
      * приложението знае кога да покаже, че документът е готов.
      */
-    async processing(ownerId: string): Promise<DocumentsProcessingResponse> {
+    async processing(
+      ownerId: string,
+      chat: string | null = null,
+    ): Promise<DocumentsProcessingResponse> {
       const rows = await db
         .select({ id: documents.id })
         .from(documents)
@@ -397,10 +418,20 @@ export function createDocumentService(deps: DocumentDeps) {
       const [last] = await db
         .select({ id: chatMessages.id })
         .from(chatMessages)
-        .where(eq(chatMessages.ownerId, ownerId))
+        .where(
+          and(
+            eq(chatMessages.ownerId, ownerId),
+            chat === null ? isNull(chatMessages.chatModuleId) : eq(chatMessages.chatModuleId, chat),
+          ),
+        )
         .orderBy(desc(chatMessages.id))
         .limit(1);
       return { count: rows.length, lastMessageId: last?.id ?? null };
+    },
+
+    /** Трие завинаги файловете на документи (колегата им е изтрит завинаги). */
+    async removeFiles(ids: string[]): Promise<void> {
+      await Promise.all(ids.map((id) => rm(fileOf(id), { force: true })));
     },
 
     /** Подновява обработките, прекъснати от спиране на сървъра. */

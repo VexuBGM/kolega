@@ -1,7 +1,11 @@
-import type { DocumentUploadError } from "@kolega/shared";
+import { DOCUMENT_LIMITS, type DocumentUploadError } from "@kolega/shared";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import type { DocumentService } from "./service.ts";
+
+/** Място в тялото на заявката за полетата на формата около файла. */
+const FORM_OVERHEAD_BYTES = 64 * 1024;
 
 /** `/api/documents`: качване, списък с кошчето, преглед, файл, триене и връщане. */
 export function documentRoutes(service: DocumentService) {
@@ -9,7 +13,13 @@ export function documentRoutes(service: DocumentService) {
   // Засега потребителят е един и няма вход.
   const ownerId = LOCAL_OWNER;
 
-  app.post("/", async (c) => {
+  // Твърде голямо тяло се отказва още докато идва: не се чете цялото в паметта.
+  const uploadLimit = bodyLimit({
+    maxSize: DOCUMENT_LIMITS.maxBytes + FORM_OVERHEAD_BYTES,
+    onError: (c) => c.json({ error: "too-big" satisfies DocumentUploadError }, 413),
+  });
+
+  app.post("/", uploadLimit, async (c) => {
     const body = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
     const file = body.file;
     if (!(file instanceof File)) {
@@ -21,6 +31,7 @@ export function documentRoutes(service: DocumentService) {
       name: file.name,
       bytes: new Uint8Array(await file.arrayBuffer()),
       colleagueId,
+      chat: typeof body.chat === "string" && body.chat !== "" ? body.chat : null,
     });
     if (!result.ok) {
       return c.json({ error: result.error }, result.error === "too-big" ? 413 : 400);
@@ -33,7 +44,9 @@ export function documentRoutes(service: DocumentService) {
     return listed ? c.json(listed) : c.json({ error: "not-found" }, 404);
   });
 
-  app.get("/processing", async (c) => c.json(await service.processing(ownerId)));
+  app.get("/processing", async (c) =>
+    c.json(await service.processing(ownerId, c.req.query("chat") || null)),
+  );
 
   app.get("/:id", async (c) => {
     const found = await service.get(ownerId, c.req.param("id"));

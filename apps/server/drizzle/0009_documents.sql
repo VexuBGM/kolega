@@ -7,6 +7,7 @@ CREATE TABLE "documents" (
 	"size" integer NOT NULL,
 	"sha256" text NOT NULL,
 	"status" text NOT NULL,
+	"chat" text,
 	"replaces" text,
 	"pages" jsonb,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,

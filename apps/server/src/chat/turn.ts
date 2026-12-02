@@ -15,6 +15,7 @@ import { documentContext, withDocuments } from "../documents/context.ts";
 import { t } from "../i18n/bg.ts";
 import { openMemory } from "../memory/agent-memory.ts";
 import type { ModelLayer } from "../models/layer.ts";
+import { modelsOf } from "../models/settings.ts";
 import { type CatalogueEntry, currentSpec, listCatalogue } from "../modules/store.ts";
 import { type AgentResult, type AgentTool, type AgentUsage, runAgent } from "./agent.ts";
 import { askInstructions, askTools, createAskChain } from "./ask.ts";
@@ -75,17 +76,27 @@ export async function runTurn(
     emit?: (event: ChatStreamEvent) => Promise<void>;
     /** Вика се след всяко извикване на агент, и когато ходът после се провали. */
     onUsage?: (role: ModelRole, usage: AgentUsage) => void;
+    /**
+     * Отделният чат на този колега (#67): отговаря само той, без KOLEGA и без предаване.
+     * Записите и паметта са общи с главния чат, съобщенията са отделни.
+     */
+    chat?: string;
   } = {},
 ): Promise<TurnResult> {
   const emit = options.emit ?? (async () => {});
-  const [all, catalogue, build] = await Promise.all([
-    listMessages(deps.db, ownerId),
+  const chat = options.chat ?? null;
+  const [all, catalogue, build, models] = await Promise.all([
+    listMessages(deps.db, ownerId, chat),
     listCatalogue(deps.db, ownerId),
-    openBuild(deps.db, ownerId),
+    // Строенето е само в главния чат, не в отделния чат на колега.
+    chat === null ? openBuild(deps.db, ownerId) : undefined,
+    // Изборът от настройките важи от следващия ход.
+    modelsOf(deps.db, deps.models, ownerId),
   ]);
   // Строителят е в същия чат, но разговорът с него не влиза в контекста на KOLEGA и колегите.
   const builder: BuilderContext = {
     ...deps,
+    models,
     ownerId,
     history: all,
     catalogue,
@@ -98,10 +109,13 @@ export async function runTurn(
   const kept: { text: string; colleague: ChatColleague | null }[] = [];
   /** Кои колеги вече са участвали в този ход. */
   const took = new Set<string>();
-  let kolegaTook = false;
+  // В отделния чат на колега няма към кого да върне разговора. Да пита други колеги (#65)
+  // обаче може и там: това е умение на колегата, не на главния чат.
+  let kolegaTook = chat !== null;
   /** Въпросите между колегите в този ход (#65). */
   const chain = createAskChain({
     ...deps,
+    models,
     ownerId,
     catalogue,
     onAsked: (ask) => emit({ type: "asked", ask }),
@@ -111,12 +125,15 @@ export async function runTurn(
   const lastUser = history.findLast((message) => message.role === "user");
   const lastReply = history.findLast((message) => message.role === "assistant");
   const called = lastUser ? calledByName(lastUser.text, catalogue) : undefined;
-  const activeId = called === undefined ? lastReply?.colleague?.id : called?.moduleId;
+  const activeId = chat ?? (called === undefined ? lastReply?.colleague?.id : called?.moduleId);
   let active: CatalogueEntry | null =
     catalogue.find((entry) => entry.moduleId === activeId) ?? null;
+  if (chat !== null && active === null) {
+    throw new Error("Колегата на този чат го няма.");
+  }
 
   async function save(text: string, details: ReplyDetails) {
-    const message = await addMessage(deps.db, ownerId, "assistant", text, details);
+    const message = await addMessage(deps.db, ownerId, "assistant", text, { ...details, chat });
     saved.push(message);
     return message;
   }
@@ -132,7 +149,7 @@ export async function runTurn(
     const pending: Promise<void>[] = [];
     let announced = false;
     const reply = await runAgent({
-      model: deps.models.modelFor(role),
+      model: models.modelFor(role),
       instructions: agent.instructions,
       messages: toModelMessages(history, writer),
       tools: agent.tools,

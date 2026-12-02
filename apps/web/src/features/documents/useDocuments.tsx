@@ -86,7 +86,7 @@ export function useDocuments(options: {
   async function upload(file: File) {
     setFailure(null);
     setUploading(file.name);
-    const outcome = await options.api.upload(file, options.colleague?.id ?? null);
+    const outcome = await options.api.upload(file, api.chat ?? options.colleague?.id ?? null);
     setUploading(null);
     if (!outcome.ok) {
       setFailure(outcome.error);

@@ -9,6 +9,7 @@ import { doclingExtractor, fakeExtractor, missingDoclingExtractor } from "./docu
 import { createDocumentService } from "./documents/service.ts";
 import { createModelLayer, defaultProviders } from "./models/layer.ts";
 import { ensureSampleModule } from "./modules/store.ts";
+import { PURGE_INTERVAL_MS, purgeTrash } from "./modules/trash.ts";
 import type { PanelBuilder } from "./panel/build.ts";
 import { ensureSamplePanel } from "./panel/store.ts";
 
@@ -60,6 +61,16 @@ export async function startServer(
     now: () => new Date(),
   });
   await documents.resume();
+
+  // Колегите с изтекъл срок в кошчето се трият при пускане и после на всеки час.
+  const purge = () =>
+    purgeTrash(database.db, new Date(), documents).catch((error) =>
+      console.error("Кошчето не се изчисти:", error),
+    );
+  await purge();
+  const purgeTimer = setInterval(purge, PURGE_INTERVAL_MS);
+  purgeTimer.unref();
+
   const app = createApp({
     db: database.db,
     models,
@@ -74,6 +85,7 @@ export async function startServer(
   return {
     port: (server.address() as AddressInfo).port,
     close: async () => {
+      clearInterval(purgeTimer);
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
         // Отворените потоци със събития иначе държат сървъра да не спре.

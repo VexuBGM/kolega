@@ -2,8 +2,12 @@ import type { MemoryFact, MemoryResponse } from "@kolega/shared";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { DocumentSettings } from "@/features/documents/DocumentSettings";
 import { t } from "@/i18n/bg";
 import { type MemoryApi, memoryApi } from "@/lib/memory-api";
+import type { ColleaguesApi, ModelSettingsApi } from "@/lib/settings-api";
+import { ColleagueSettings } from "./ColleagueSettings";
+import { ModelSettings } from "./ModelSettings";
 
 /** Паметта на един участник: списък с факти, всеки с бутон за триене. */
 function MemoryGroup(props: {
@@ -36,8 +40,10 @@ function MemoryGroup(props: {
   );
 }
 
-/** Настройките: какво помнят KOLEGA и колегите, с възможност да се изтрие факт. */
-export function Settings({ api = memoryApi }: { api?: MemoryApi }) {
+/**
+ * Паметта в настройките: какво помнят KOLEGA и колегите, с възможност да се изтрие факт.
+ */
+export function MemorySettings({ api = memoryApi }: { api?: MemoryApi }) {
   /** `null` значи, че паметта още се зарежда. */
   const [memory, setMemory] = useState<MemoryResponse | null>(null);
   const [failure, setFailure] = useState<"load" | "remove" | null>(null);
@@ -72,11 +78,7 @@ export function Settings({ api = memoryApi }: { api?: MemoryApi }) {
   }
 
   return (
-    <section
-      aria-label={t.settings.title}
-      className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-4 overflow-y-auto px-4 py-4"
-    >
-      <h2 className="font-display font-semibold text-xl">{t.settings.title}</h2>
+    <>
       <h3 className="font-semibold text-lg">{t.settings.memory}</h3>
       <p className="text-muted-foreground">{t.settings.memoryIntro}</p>
       {memory === null && failure !== "load" && (
@@ -111,6 +113,31 @@ export function Settings({ api = memoryApi }: { api?: MemoryApi }) {
           ))}
         </>
       )}
+    </>
+  );
+}
+
+/** Настройките на приложението: модели по роля, колеги с кошчето и паметта. */
+export function Settings(props: {
+  memory?: MemoryApi;
+  models?: ModelSettingsApi;
+  colleagues?: ColleaguesApi;
+}) {
+  const [revision, setRevision] = useState(0);
+  return (
+    <section
+      aria-label={t.settings.title}
+      className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-4 overflow-y-auto px-4 py-4"
+    >
+      <h2 className="font-display font-semibold text-xl">{t.settings.title}</h2>
+      <ModelSettings api={props.models} />
+      <ColleagueSettings
+        api={props.colleagues}
+        onChange={() => setRevision((value) => value + 1)}
+      />
+      {/* След изтриване или връщане на колега документите и паметта се зареждат наново. */}
+      <DocumentSettings key={`documents-${revision}`} colleagues={props.colleagues} />
+      <MemorySettings key={revision} api={props.memory} />
     </section>
   );
 }

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it } from "vitest";
 import { t } from "@/i18n/bg";
 import type { MemoryApi } from "@/lib/memory-api";
-import { Settings } from "./Settings";
+import { MemorySettings } from "./Settings";
 
 afterEach(cleanup);
 
@@ -43,7 +43,7 @@ const group = (name: string) => screen.findByRole("group", { name });
 
 describe("настройки: памет", () => {
   it("показва общата памет на KOLEGA и паметта на всеки колега поотделно", async () => {
-    render(<Settings api={fakeApi().api} />);
+    render(<MemorySettings api={fakeApi().api} />);
 
     expect(within(await group(t.settings.kolegaMemory)).getByText("Казва се Мария.")).toBeTruthy();
     const coach = await group("Треньор");
@@ -54,7 +54,7 @@ describe("настройки: памет", () => {
 
   it("изтрива факт: казва го на сървъра и фактът изчезва", async () => {
     const { api, removed } = fakeApi();
-    render(<Settings api={api} />);
+    render(<MemorySettings api={api} />);
 
     const coach = await group("Треньор");
     fireEvent.click(
@@ -69,7 +69,7 @@ describe("настройки: памет", () => {
   });
 
   it("при неуспешно триене фактът остава и има съобщение", async () => {
-    render(<Settings api={fakeApi({ failRemove: true }).api} />);
+    render(<MemorySettings api={fakeApi({ failRemove: true }).api} />);
 
     const coach = await group("Треньор");
     fireEvent.click(
@@ -82,7 +82,7 @@ describe("настройки: памет", () => {
 
   it("при грешка при зареждане казва това", async () => {
     render(
-      <Settings
+      <MemorySettings
         api={{
           load: () => Promise.reject(new Error("няма връзка")),
           remove: async () => {},

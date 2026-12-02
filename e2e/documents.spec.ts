@@ -70,25 +70,20 @@ test("документ при Треньора: обработка, отгово
     await expect(page.getByRole("alert")).toContainText("Този формат не се приема");
   });
 
-  await test.step("в настройките на колегата: изтривам с потвърждение и връщам от кошчето", async () => {
-    // Екранът на колегата е през списъка с колеги горе, а документите са оттам.
-    await page
-      .getByRole("link", { name: /Треньор/ })
-      .first()
-      .click();
-    await expect(page).toHaveURL(/\/kolegi\/[\w-]+$/);
-    await page.getByRole("link", { name: "Документи" }).click();
-    await expect(page).toHaveURL(/\/kolegi\/[\w-]+\/dokumenti$/);
-    const documents = page.getByRole("list", { name: "Документи" });
-    const trash = page.getByRole("list", { name: "Кошче" });
+  await test.step("в настройките: изтривам с потвърждение и връщам от кошчето", async () => {
+    await page.getByRole("link", { name: "Настройки" }).click();
+    await expect(page).toHaveURL(/\/nastroiki$/);
+    const coach = page.getByRole("region", { name: "Документи на Треньор" });
+    const documents = coach.getByRole("list", { name: "Документи", exact: true });
+    const trash = coach.getByRole("list", { name: "Кошче за документи" });
     await expect(documents).toContainText("plan.pdf");
 
-    await documents.getByRole("button", { name: "Изтрий" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Изтрий" }).click();
+    await documents.getByRole("button", { name: "Изтрий документа „plan.pdf“" }).click();
+    await coach.getByRole("alertdialog").getByRole("button", { name: "Изтрий" }).click();
     await expect(trash).toContainText("plan.pdf");
     await expect(documents).not.toContainText("plan.pdf");
 
-    await trash.getByRole("button", { name: "Върни" }).click();
+    await trash.getByRole("button", { name: "Върни документа „plan.pdf“" }).click();
     await expect(documents).toContainText("plan.pdf");
   });
 });

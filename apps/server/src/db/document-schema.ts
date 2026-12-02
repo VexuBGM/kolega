@@ -22,6 +22,8 @@ export const documents = pgTable(
      * - `processing`, `ready`, `failed`: вж. `DocumentStatus`.
      */
     status: text("status", { enum: ["awaiting", "processing", "ready", "failed"] }).notNull(),
+    /** Отделният чат на колега, от който е качен (#67). Празно значи главният чат. */
+    chat: text("chat"),
     /** Документът със същото име, който новият може да замени. */
     replaces: text("replaces"),
     /** Текстът по страници, когато е извлечен. */

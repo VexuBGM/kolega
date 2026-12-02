@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { modules, moduleVersions } from "../db/schema.ts";
 import { type ModuleSpec, parseModuleSpec } from "./spec.ts";
@@ -42,7 +42,10 @@ export async function loadModuleSpec(
   return { moduleId, version, spec };
 }
 
-/** Текущата версия на модула. Няма я, ако модулът не съществува или е на друг собственик. */
+/**
+ * Текущата версия на модула. Няма я, ако модулът не съществува, е на друг собственик
+ * или е в кошчето.
+ */
 export async function currentSpec(
   db: Db,
   scope: { ownerId: string; moduleId: string },
@@ -57,7 +60,13 @@ export async function currentSpec(
         eq(moduleVersions.version, modules.currentVersion),
       ),
     )
-    .where(and(eq(modules.id, scope.moduleId), eq(modules.ownerId, scope.ownerId)));
+    .where(
+      and(
+        eq(modules.id, scope.moduleId),
+        eq(modules.ownerId, scope.ownerId),
+        isNull(modules.deletedAt),
+      ),
+    );
 
   return row ? { version: row.version, spec: parseModuleSpec(row.specMarkdown) } : undefined;
 }
@@ -72,6 +81,7 @@ export type CatalogueEntry = {
 /**
  * Каталогът на модулите на собственика по реда на създаване. Това е всичко, което KOLEGA
  * знае за колегите; инструкциите и типовете записи се зареждат чак при предаване.
+ * Колегите в кошчето ги няма.
  */
 export async function listCatalogue(db: Db, ownerId: string): Promise<CatalogueEntry[]> {
   const rows = await db
@@ -84,7 +94,7 @@ export async function listCatalogue(db: Db, ownerId: string): Promise<CatalogueE
         eq(moduleVersions.version, modules.currentVersion),
       ),
     )
-    .where(eq(modules.ownerId, ownerId))
+    .where(and(eq(modules.ownerId, ownerId), isNull(modules.deletedAt)))
     .orderBy(asc(modules.createdAt), asc(modules.id));
   return rows.map((row) => {
     const { name, description } = parseModuleSpec(row.specMarkdown);

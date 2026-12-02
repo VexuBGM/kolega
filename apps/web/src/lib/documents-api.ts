@@ -14,6 +14,8 @@ export type UploadOutcome =
 
 /** Връзката с документите на сървъра. Компонентите я получават отвън, за да се тестват без мрежа. */
 export type DocumentsApi = {
+  /** Отделният чат на колега: документите отиват при него, а съобщенията остават там. */
+  chat?: string;
   /** През колко милисекунди да пита дали обработката е свършила. */
   pollMs?: number;
   /** Качва файл при колегата (`null` е KOLEGA, който пита на кого да го даде). */
@@ -36,16 +38,6 @@ export function filePath(id: string, page = 1): string {
   return `/api/documents/${encodeURIComponent(id)}/file#page=${page}`;
 }
 
-/** Адресът на екрана на колега. */
-export function colleaguePath(id: string): string {
-  return `/kolegi/${encodeURIComponent(id)}`;
-}
-
-/** Адресът на документите на колега (част от настройките му). */
-export function colleagueDocumentsPath(id: string): string {
-  return `${colleaguePath(id)}/dokumenti`;
-}
-
 async function ok(response: Response): Promise<Response> {
   if (!response.ok) {
     throw new Error(`Неочакван отговор от сървъра: ${response.status}`);
@@ -55,14 +47,20 @@ async function ok(response: Response): Promise<Response> {
 
 export function createDocumentsApi(
   fetchImpl: Fetch = (input, init) => fetch(input, init),
+  options: { chat?: string } = {},
 ): DocumentsApi {
   const base = "/api/documents";
+  const chat = options.chat;
   return {
+    ...(chat ? { chat } : {}),
     async upload(file, colleagueId) {
       const form = new FormData();
       form.append("file", file);
       if (colleagueId) {
         form.append("colleagueId", colleagueId);
+      }
+      if (chat) {
+        form.append("chat", chat);
       }
       let response: Response;
       try {
@@ -77,7 +75,9 @@ export function createDocumentsApi(
       return { ok: false, error: body.error ?? "network" };
     },
     async processing() {
-      const response = await ok(await fetchImpl(`${base}/processing`));
+      const response = await ok(
+        await fetchImpl(`${base}/processing${chat ? `?chat=${encodeURIComponent(chat)}` : ""}`),
+      );
       return (await response.json()) as DocumentsProcessingResponse;
     },
     async list(colleagueId) {
