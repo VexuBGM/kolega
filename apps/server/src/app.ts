@@ -4,13 +4,17 @@ import { chatRoutes } from "./chat/routes.ts";
 import { type Db, pingDatabase } from "./db/client.ts";
 import { documentRoutes } from "./documents/routes.ts";
 import type { DocumentService } from "./documents/service.ts";
+import { memoryRoutes } from "./memory/routes.ts";
 import { DEFAULT_MODELS } from "./models/config.ts";
 import { createModelLayer, defaultProviders, type ModelLayer } from "./models/layer.ts";
+import { buildPanel, type PanelBuilder } from "./panel/build.ts";
+import { moduleRoutes } from "./panel/routes.ts";
 import { serveWeb } from "./web.ts";
 
 export function createApp(deps: {
   db: Db;
   models?: ModelLayer;
+  buildPanel?: PanelBuilder;
   now?: () => Date;
   webDir?: string;
   documents?: DocumentService;
@@ -42,10 +46,16 @@ export function createApp(deps: {
       documents: deps.documents,
     }),
   );
+  app.route("/api/memory", memoryRoutes({ db: deps.db }));
+  app.route(
+    "/api/modules",
+    moduleRoutes({ db: deps.db, buildPanel: deps.buildPanel ?? buildPanel }),
+  );
   if (deps.documents) {
     app.route("/api/documents", documentRoutes(deps.documents));
   }
 
+  // Последно: поднасянето на приложението хваща всички адреси извън `/api`.
   if (deps.webDir) {
     serveWeb(app, deps.webDir);
   }

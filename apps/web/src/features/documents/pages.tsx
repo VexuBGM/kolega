@@ -4,7 +4,7 @@ import { DocumentViewer } from "./DocumentViewer";
 
 /**
  * Страниците около документите по адреса: прегледът `/dokumenti/<id>?str=<страница>`
- * и настройките на колега `/kolegi/<id>`. За друг адрес няма страница.
+ * и документите на колега `/kolegi/<id>/dokumenti`. За друг адрес няма страница.
  */
 export function documentPage(location: { pathname: string; search: string }): ReactNode | null {
   const viewer = location.pathname.match(/^\/dokumenti\/([^/]+)\/?$/);
@@ -17,7 +17,7 @@ export function documentPage(location: { pathname: string; search: string }): Re
       />
     );
   }
-  const colleague = location.pathname.match(/^\/kolegi\/([^/]+)\/?$/);
+  const colleague = location.pathname.match(/^\/kolegi\/([^/]+)\/dokumenti\/?$/);
   if (colleague?.[1]) {
     return <ColleagueSettings id={decodeURIComponent(colleague[1])} />;
   }

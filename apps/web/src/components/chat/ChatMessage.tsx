@@ -5,20 +5,12 @@ import { cn } from "@/lib/utils";
 type ChatMessageProps = Omit<ComponentProps<"div">, "className"> & {
   /** Името на колегата, който пише. Без него съобщението е на потребителя. */
   author?: string;
-  /** Адрес, към който води името на колегата (настройките му). */
-  authorHref?: string | undefined;
   /** Карта под текста, например предложение. */
   attachment?: ReactNode;
   children: ReactNode;
 };
 
-export function ChatMessage({
-  author,
-  authorHref,
-  attachment,
-  children,
-  ...props
-}: ChatMessageProps) {
+export function ChatMessage({ author, attachment, children, ...props }: ChatMessageProps) {
   return (
     <div
       data-testid="chat-message"
@@ -32,13 +24,7 @@ export function ChatMessage({
       {author !== undefined && (
         <div className="flex items-center gap-2 font-semibold text-muted-foreground text-xs">
           <Avatar name={author} size="sm" />
-          {authorHref ? (
-            <a href={authorHref} className="hover:underline">
-              {author}
-            </a>
-          ) : (
-            <span>{author}</span>
-          )}
+          <span>{author}</span>
         </div>
       )}
       <div

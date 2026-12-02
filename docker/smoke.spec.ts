@@ -174,4 +174,28 @@ test("docker compose up дава работещо приложение, коет
       compose("exec", "-T", "app", "sh", "-c", `cat "$KOLEGA_DOCUMENTS_DIR/${documentName}"`),
     ).toBe(documentText);
   });
+
+  await test.step("панелът на колега се събира и работи в образа", async () => {
+    // Образът тръгва без примерния колега: зарежда се тук, както го прави `pnpm dev`.
+    compose(
+      "exec",
+      "-T",
+      "app",
+      "node",
+      "--input-type=module",
+      "-e",
+      [
+        'import { loadConfig } from "./src/config.ts";',
+        'import { startServer } from "./src/server.ts";',
+        "const server = await startServer({ ...loadConfig(process.env), port: 0 }, { sampleModule: true });",
+        "await server.close();",
+      ].join("\n"),
+    );
+
+    await page.goto("/");
+    await page.getByRole("link", { name: /Треньор/ }).click();
+    const frame = page.frameLocator('[data-testid="panel-frame"]');
+    await expect(frame.getByRole("heading", { name: "Тренировки" })).toBeVisible();
+    await expect(frame.getByTestId("total-count")).toHaveText(/^\d+$/);
+  });
 });

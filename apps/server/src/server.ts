@@ -9,6 +9,8 @@ import { doclingExtractor, fakeExtractor, missingDoclingExtractor } from "./docu
 import { createDocumentService } from "./documents/service.ts";
 import { createModelLayer, defaultProviders } from "./models/layer.ts";
 import { ensureSampleModule } from "./modules/store.ts";
+import type { PanelBuilder } from "./panel/build.ts";
+import { ensureSamplePanel } from "./panel/store.ts";
 
 /** С този аргумент `pnpm dev` пуска сървъра с примерния модул. */
 export const SAMPLE_FLAG = "--sample";
@@ -24,16 +26,18 @@ export type RunningServer = {
 
 /**
  * Отваря базата, пуска migrations и започва да слуша. Порт 0 значи произволен свободен порт.
- * Със `sampleModule` зарежда и примерния модул „Треньор“, ако го няма (така тръгва `pnpm dev`).
+ * Със `sampleModule` зарежда и примерния модул „Треньор“ с панела му, ако го няма
+ * (така тръгва `pnpm dev`).
  */
 export async function startServer(
   config: Config,
-  options: { sampleModule?: boolean } = {},
+  options: { sampleModule?: boolean; buildPanel?: PanelBuilder } = {},
 ): Promise<RunningServer> {
   const database = await openDatabase(config.databaseUrl);
   await migrateDatabase(database);
   if (options.sampleModule) {
-    await ensureSampleModule(database.db, LOCAL_OWNER);
+    const sample = await ensureSampleModule(database.db, LOCAL_OWNER);
+    await ensureSamplePanel(database.db, { ownerId: LOCAL_OWNER, moduleId: sample.moduleId });
   }
 
   const models = createModelLayer({
@@ -56,7 +60,13 @@ export async function startServer(
     now: () => new Date(),
   });
   await documents.resume();
-  const app = createApp({ db: database.db, models, webDir: config.webDir, documents });
+  const app = createApp({
+    db: database.db,
+    models,
+    buildPanel: options.buildPanel,
+    webDir: config.webDir,
+    documents,
+  });
   const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
     const started = serve({ fetch: app.fetch, port: config.port }, () => resolve(started));
   });
@@ -66,6 +76,10 @@ export async function startServer(
     close: async () => {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
+        // Отворените потоци със събития иначе държат сървъра да не спре.
+        if ("closeAllConnections" in server) {
+          server.closeAllConnections();
+        }
       });
       await documents.idle();
       await database.close();

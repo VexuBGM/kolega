@@ -75,6 +75,11 @@ describe("линк към страница от документ", () => {
     expect(link.parentElement?.textContent).toBe("Интервали 6 по 400 м стр. 3 и почивка.");
   });
 
+  it("документите на колега са на свой адрес до екрана му", () => {
+    expect(documentPage({ pathname: "/kolegi/coach-1/dokumenti", search: "" })).not.toBeNull();
+    expect(documentPage({ pathname: "/kolegi/coach-1", search: "" })).toBeNull();
+  });
+
   it("адресът на линка отваря прегледа на тази страница", () => {
     const page = documentPage({ pathname: "/dokumenti/doc-1", search: "?str=3" });
     render(page as React.ReactElement);
@@ -187,14 +192,6 @@ describe("прикачване в чата", () => {
     await screen.findByText("Здрасти!");
     await attach(new File(["x"], "a.exe"));
     expect((await screen.findByRole("alert")).textContent).toBe(text);
-  });
-
-  it("името на колегата води към настройките му", async () => {
-    render(
-      <Chat api={chatApi([message(1, "assistant", "Здрасти!")])} documents={fakeDocuments()} />,
-    );
-    const link = await screen.findByRole("link", { name: coach.name });
-    expect(link.getAttribute("href")).toBe(`/kolegi/${coach.id}`);
   });
 });
 

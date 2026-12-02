@@ -34,6 +34,14 @@ export const moduleVersions = pgTable(
       .references(() => modules.id),
     version: integer("version").notNull(),
     specMarkdown: text("spec_markdown").notNull(),
+    /** Кодът на панела (TSX). Няма го, ако колегата е без панел. */
+    panelSource: text("panel_source"),
+    /** Събраният панел: един самостоятелен HTML. Пази се, за да не се събира при всяко отваряне. */
+    panelHtml: text("panel_html"),
+    /** От какво е събран `panel_html`. Сменя се кодът или сборката: събира се наново. */
+    panelBuildKey: text("panel_build_key"),
+    /** Грешката от последната сборка като текст, ако кодът не се събира. */
+    panelBuildError: text("panel_build_error"),
     createdAt: createdAt(),
   },
   (table) => [unique().on(table.moduleId, table.version)],
@@ -92,5 +100,7 @@ export const recordChanges = pgTable(
   (table) => [index("record_changes_record_idx").on(table.recordId)],
 );
 
+export * from "./build-schema.ts";
 export * from "./chat-schema.ts";
 export * from "./document-schema.ts";
+export * from "./memory-schema.ts";

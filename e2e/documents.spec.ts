@@ -71,8 +71,14 @@ test("документ при Треньора: обработка, отгово
   });
 
   await test.step("в настройките на колегата: изтривам с потвърждение и връщам от кошчето", async () => {
-    await page.getByRole("link", { name: "Треньор" }).last().click();
-    await expect(page).toHaveURL(/\/kolegi\//);
+    // Екранът на колегата е през списъка с колеги горе, а документите са оттам.
+    await page
+      .getByRole("link", { name: /Треньор/ })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/kolegi\/[\w-]+$/);
+    await page.getByRole("link", { name: "Документи" }).click();
+    await expect(page).toHaveURL(/\/kolegi\/[\w-]+\/dokumenti$/);
     const documents = page.getByRole("list", { name: "Документи" });
     const trash = page.getByRole("list", { name: "Кошче" });
     await expect(documents).toContainText("plan.pdf");

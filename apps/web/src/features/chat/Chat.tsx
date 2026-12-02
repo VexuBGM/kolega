@@ -1,5 +1,6 @@
-import type { ChatColleague, ChatMessage, ChatStreamEvent } from "@kolega/shared";
+import type { ChatAsk, ChatColleague, ChatMessage, ChatStreamEvent } from "@kolega/shared";
 import { useEffect, useRef, useState } from "react";
+import { AskedLines } from "@/components/chat/AskedLines";
 import { ChatMessage as ChatBubble } from "@/components/chat/ChatMessage";
 import { Composer } from "@/components/chat/Composer";
 import { Button } from "@/components/ui/button";
@@ -7,7 +8,7 @@ import { MessageText } from "@/features/documents/MessageText";
 import { useDocuments } from "@/features/documents/useDocuments";
 import { t } from "@/i18n/bg";
 import { type ChatApi, chatApi } from "@/lib/chat-api";
-import { colleaguePath, type DocumentsApi, documentsApi } from "@/lib/documents-api";
+import { type DocumentsApi, documentsApi } from "@/lib/documents-api";
 
 function Message(props: {
   from: ChatMessage["role"];
@@ -15,13 +16,15 @@ function Message(props: {
   /** Колегата, написал отговора. Без него отговорът е на KOLEGA. */
   colleague?: ChatColleague | null | undefined;
   streaming?: boolean;
+  /** Кои колеги са питани за този отговор. */
+  asks?: ChatAsk[] | undefined;
 }) {
   const author = props.from === "user" ? undefined : (props.colleague?.name ?? t.chat.kolegaName);
   return (
     <li className="flex flex-col">
+      <AskedLines asks={props.asks ?? []} />
       <ChatBubble
         author={author}
-        authorHref={props.colleague ? colleaguePath(props.colleague.id) : undefined}
         data-role={props.from}
         data-author={author}
         data-streaming={props.streaming ? "true" : undefined}
@@ -53,6 +56,8 @@ export function Chat({
    * (KOLEGA преди предаване, после колегата). Стават записани съобщения чак накрая.
    */
   const [live, setLive] = useState<Live[]>([]);
+  /** Кои колеги са питани в отговора, който още се пише. */
+  const [asking, setAsking] = useState<ChatAsk[]>([]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<"load" | "send" | "tools" | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -103,8 +108,11 @@ export function Chat({
             const last = list.at(-1) ?? { colleague: null, text: "" };
             return [...list.slice(0, -1), { ...last, text: last.text + event.text }];
           });
+        } else if (event.type === "asked") {
+          setAsking((list) => [...list, event.ask]);
         } else if (event.type === "message" || event.type === "done") {
           setLive([]);
+          setAsking([]);
           setMessages((list) => [...(list ?? []), event.message]);
         } else {
           setLive([]);
@@ -119,6 +127,7 @@ export function Chat({
       return saved;
     } finally {
       setLive([]);
+      setAsking([]);
       setBusy(false);
     }
   }
@@ -175,9 +184,15 @@ export function Chat({
               from={message.role}
               text={message.text}
               colleague={message.colleague}
+              asks={message.asks}
             />
           ))}
           {sending !== null && <Message from="user" text={sending} />}
+          {asking.length > 0 && (
+            <li>
+              <AskedLines asks={asking} />
+            </li>
+          )}
           {written.map((part, index) => (
             <Message
               // biome-ignore lint/suspicious/noArrayIndexKey: списъкът само расте, докато се пише

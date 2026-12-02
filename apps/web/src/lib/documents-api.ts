@@ -36,9 +36,14 @@ export function filePath(id: string, page = 1): string {
   return `/api/documents/${encodeURIComponent(id)}/file#page=${page}`;
 }
 
-/** Адресът на настройките на колега. */
+/** Адресът на екрана на колега. */
 export function colleaguePath(id: string): string {
   return `/kolegi/${encodeURIComponent(id)}`;
+}
+
+/** Адресът на документите на колега (част от настройките му). */
+export function colleagueDocumentsPath(id: string): string {
+  return `${colleaguePath(id)}/dokumenti`;
 }
 
 async function ok(response: Response): Promise<Response> {
