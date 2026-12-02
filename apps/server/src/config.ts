@@ -1,4 +1,9 @@
-import { type ModelsConfig, modelsConfigFromEnv } from "./models/config.ts";
+import {
+  type LocalModelConfig,
+  localModelConfigFromEnv,
+  type ModelsConfig,
+  modelsConfigFromEnv,
+} from "./models/config.ts";
 
 export type Env = Record<string, string | undefined>;
 
@@ -6,6 +11,8 @@ export type Config = {
   port: number;
   databaseUrl: string;
   anthropicApiKey: string | undefined;
+  /** Връзката с локалния модел за ролите с доставчик `local`. */
+  local: LocalModelConfig;
   models: ModelsConfig;
 };
 
@@ -29,6 +36,7 @@ export function loadConfig(env: Env): Config {
     port: parsePort(env.PORT),
     databaseUrl: env.DATABASE_URL || DEFAULT_DATABASE_URL,
     anthropicApiKey: env.KOLEGA_ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY || undefined,
+    local: localModelConfigFromEnv(env),
     models: modelsConfigFromEnv(env),
   };
 }

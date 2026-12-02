@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Db } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import type { ModelLayer } from "../models/layer.ts";
-import { runAgent } from "./agent.ts";
+import { runAgent, ToolCallError } from "./agent.ts";
 import { kolegaInstructions, loadVoice } from "./kolega.ts";
 import { addMessage, listMessages, openChat } from "./store.ts";
 
@@ -68,7 +68,11 @@ export function chatRoutes(deps: { db: Db; models: ModelLayer }) {
       } catch (error) {
         // Причината остава тук: към браузъра не тръгва текст от доставчика на модела.
         console.error("KOLEGA не успя да отговори:", error);
-        await emit({ type: "error" });
+        await emit(
+          error instanceof ToolCallError
+            ? { type: "error", reason: "tool-calls" }
+            : { type: "error" },
+        );
       }
     });
   }

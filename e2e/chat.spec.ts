@@ -9,6 +9,8 @@ const answerTo = (text: string) =>
   `Чух те: „${text}“. Аз съм фалшивият модел за проби и отговарям без истински AI.`;
 /** Съобщение с този знак кара фалшивия модел да падне при първия опит. */
 const failing = "[грешка] Колко е 2 + 2?";
+/** Съобщение с този знак кара фалшивия модел да вика tool, който не съществува. */
+const confused = "[инструмент] Запиши 30 минути бягане.";
 
 test.beforeEach(async ({ context }) => {
   // Страницата не бива да иска нищо извън тази машина.
@@ -136,5 +138,16 @@ test("чат с KOLEGA през истинското приложение", asyn
       ["user", failing],
       ["assistant", answerTo(failing)],
     ]);
+  });
+
+  await test.step("модел, който бърка tools и след поправките, дава разбираемо съобщение", async () => {
+    await input(page).fill(confused);
+    await input(page).press("Enter");
+
+    await expect(page.getByRole("alert")).toContainText("обърка се с инструментите си");
+    await expect(page.getByRole("alert")).toContainText("Съобщението ти е запазено");
+    await expect(page.getByRole("button", { name: "Опитай пак" })).toBeVisible();
+    await expect(messages(page)).toHaveCount(6);
+    expect((await shown(page)).at(-1)).toEqual(["user", confused]);
   });
 });

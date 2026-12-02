@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { loadConfig } from "../config.ts";
 import { createFakeProvider, type FakeAnswer, type FakeCall } from "../models/fake.ts";
+import { type FakeOpenAiReply, startFakeOpenAi } from "../models/fake-openai.ts";
 import { cyrillicShare } from "./bulgarian.ts";
 import { type LedgerEntry, memoryLedger } from "./ledger.ts";
 import { runEvals } from "./run.ts";
@@ -118,6 +119,93 @@ describe("pnpm eval", () => {
 
     expect(tight.result.status).toBe("over-budget");
     expect(normal.result.status).toBe("passed");
+  });
+});
+
+describe("pnpm eval срещу локален модел", () => {
+  const closers: (() => Promise<void>)[] = [];
+
+  afterEach(async () => {
+    for (const close of closers.splice(0)) {
+      await close();
+    }
+  });
+
+  /** Пуска `pnpm eval` с истинските доставчици и фалшив OpenAI-съвместим сървър за локалния модел. */
+  async function runLocal(options: {
+    replies: FakeOpenAiReply[];
+    spent?: LedgerEntry[];
+    env?: Record<string, string>;
+  }) {
+    const local = await startFakeOpenAi({
+      models: ["локален-модел"],
+      replies: { "локален-модел": options.replies },
+    });
+    closers.push(() => local.close());
+    const env = {
+      KOLEGA_LOCAL_BASE_URL: local.baseUrl,
+      KOLEGA_MODEL_KOLEGA: "local:локален-модел",
+      ...options.env,
+    };
+    const lines: string[] = [];
+    const ledger = memoryLedger(options.spent ?? []);
+    const result = await runEvals({
+      config: loadConfig(env),
+      env,
+      ledger,
+      now: () => now,
+      log: (line) => lines.push(line),
+    });
+    return { result, local, output: lines.join("\n"), entries: await ledger.read() };
+  }
+
+  it("минава без ключ за Claude и дава отчет кои сценарии минават", async () => {
+    const { result, local, output } = await runLocal({ replies: [bulgarian] });
+
+    expect(result).toEqual({ status: "passed", costUsd: 0 });
+    expect(local.requests).toHaveLength(1);
+    expect(JSON.stringify(local.requests[0]?.body?.messages)).toContain("небето");
+    expect(output).toContain("Отчет за local:локален-модел: 1 от 1 сценария минават.");
+    expect(output).toContain("МИНАВА  Чат на български");
+    expect(output).not.toContain(local.baseUrl);
+  });
+
+  it("отчетът казва кой сценарий не минава", async () => {
+    const { result, output } = await runLocal({
+      replies: ["The sky is blue because air scatters blue light the most."],
+    });
+
+    expect(result.status).toBe("failed");
+    expect(output).toContain("0 от 1 сценария минават.");
+    expect(output).toContain("НЕ МИНАВА  Чат на български");
+  });
+
+  it("локалният модел не струва пари: не се записва разход и таванът не го спира", async () => {
+    const spent = [{ at: hoursAgo(1), usd: 35 }];
+
+    const { result, entries } = await runLocal({ replies: [bulgarian], spent });
+
+    expect(result).toEqual({ status: "passed", costUsd: 0 });
+    expect(entries).toEqual(spent);
+  });
+
+  it("без адрес се пропуска и казва коя променлива липсва", async () => {
+    const { result, local, output } = await runLocal({
+      replies: [bulgarian],
+      env: { KOLEGA_LOCAL_BASE_URL: "" },
+    });
+
+    expect(result).toEqual({ status: "skipped", costUsd: 0 });
+    expect(local.requests).toHaveLength(0);
+    expect(output).toContain("KOLEGA_LOCAL_BASE_URL");
+  });
+
+  it("отчет има и за Claude", async () => {
+    const { lines } = await run({ env: withKey, answers: [bulgarian] });
+
+    expect(lines.join("\n")).toContain(
+      "Отчет за anthropic:claude-sonnet-5-5: 1 от 1 сценария минават.",
+    );
   });
 });
 
