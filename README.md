@@ -15,7 +15,7 @@ pnpm check    # типове, Biome, Vitest, сборка и Playwright
 - Страницата е чатът с KOLEGA, а под него се вижда дали сървърът и базата отговарят.
 - Основните компоненти и цветовете се виждат на `/komponenti`. Стойностите им са само в `apps/web/src/styles/tokens.css`.
 - Без настройки базата е вградена (PGlite) и не иска Docker. За PostgreSQL копирай `.env.example` като `.env` и попълни `DATABASE_URL`.
-- `pnpm check` не иска ключ за AI, Docker или мрежа. Преди първото пускане на тестовете в браузър: `pnpm exec playwright install chromium`.
+- `pnpm check` не иска ключ за AI, Docker или мрежа, и ползва фалшив извличач на текст вместо Docling. Проверката срещу истинския Docling е `pnpm test:docling` (иска docling-serve на `http://localhost:5001`). Преди първото пускане на тестовете в браузър: `pnpm exec playwright install chromium`.
 - Кодът е в `apps/web` (React), `apps/server` (Hono) и `packages/shared` (общи типове).
 
 ## Пускане на сървър с Docker
@@ -32,6 +32,7 @@ docker compose up -d    # приложението е на http://localhost:3000
 - Обновяване от кода вместо от публикувания образ: `git pull && docker compose up -d --build`.
 - Портът се отваря само за самата машина (`127.0.0.1`). От телефона се стига през Tailscale, виж по-долу.
 - За проба без ключ сложи `KOLEGA_MODEL_KOLEGA=fake:echo` в `.env`.
+- Текстът от документите (PDF, DOCX, снимки) се вади от Docling в отделен контейнер. Образът му е голям (няколко GB) и първото теглене отнема време. Без него колегите четат само TXT и MD.
 
 ## Архив
 

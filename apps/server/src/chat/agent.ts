@@ -1,4 +1,4 @@
-import { jsonSchema, type ModelMessage, streamText, tool } from "ai";
+import { jsonSchema, type ModelMessage, type SystemModelMessage, streamText, tool } from "ai";
 import { z } from "zod";
 import type { Model } from "../models/layer.ts";
 
@@ -84,7 +84,8 @@ function failed(message: string): ToolOutput {
  */
 export async function runAgent(options: {
   model: Model;
-  instructions: string;
+  /** Една част или няколко, например с отбелязване за prompt caching. */
+  instructions: string | SystemModelMessage[];
   messages: ModelMessage[];
   tools?: Record<string, AgentTool>;
   maxSteps?: number;

@@ -3,6 +3,8 @@ import { Hono } from "hono";
 import { buildRoutes } from "./builder/preview.ts";
 import { chatRoutes } from "./chat/routes.ts";
 import { type Db, pingDatabase } from "./db/client.ts";
+import { documentRoutes } from "./documents/routes.ts";
+import type { DocumentService } from "./documents/service.ts";
 import { memoryRoutes } from "./memory/routes.ts";
 import { DEFAULT_MODELS } from "./models/config.ts";
 import { createModelLayer, defaultProviders, type ModelLayer } from "./models/layer.ts";
@@ -19,6 +21,7 @@ export function createApp(deps: {
   buildPanel?: PanelBuilder;
   now?: () => Date;
   webDir?: string;
+  documents?: DocumentService;
 }) {
   const app = new Hono();
   // Без подаден слой моделите са началните и без ключ: чатът отговаря с грешка, не пада.
@@ -40,7 +43,10 @@ export function createApp(deps: {
 
   const now = deps.now ?? (() => new Date());
   const panelBuilder = deps.buildPanel ?? buildPanel;
-  app.route("/api/chat", chatRoutes({ db: deps.db, models, now, buildPanel: panelBuilder }));
+  app.route(
+    "/api/chat",
+    chatRoutes({ db: deps.db, models, now, documents: deps.documents, buildPanel: panelBuilder }),
+  );
   app.route("/api/builds", buildRoutes({ db: deps.db, now }));
   app.route("/api/memory", memoryRoutes({ db: deps.db }));
   app.route(
@@ -48,7 +54,10 @@ export function createApp(deps: {
     moduleRoutes({ db: deps.db, buildPanel: deps.buildPanel ?? buildPanel }),
   );
   app.route("/api/settings/models", modelSettingsRoutes({ db: deps.db, models }));
-  app.route("/api/trash", trashRoutes({ db: deps.db, now }));
+  app.route("/api/trash", trashRoutes({ db: deps.db, now, documents: deps.documents }));
+  if (deps.documents) {
+    app.route("/api/documents", documentRoutes(deps.documents));
+  }
 
   app.route(
     "/api/panel-catalog",

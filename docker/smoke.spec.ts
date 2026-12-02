@@ -26,7 +26,8 @@ function compose(...args: string[]): string {
     cwd: root,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, KOLEGA_ENV_FILE: envFile },
+    // Docling е голям образ и проверката не го ползва: не се тегли и не се пуска.
+    env: { ...process.env, KOLEGA_ENV_FILE: envFile, KOLEGA_DOCLING_REPLICAS: "0" },
   });
 }
 
@@ -67,8 +68,8 @@ test("docker compose up дава работещо приложение, коет
   let intro = "";
 
   await test.step("образът се събира и `docker compose up` тръгва на чиста машина", () => {
-    compose("build");
-    compose("up", "--detach", "--wait");
+    compose("build", "app");
+    compose("up", "--detach", "--wait", "app", "db");
   });
 
   await test.step("приложението е на един порт, а базата не се вижда отвън", () => {
@@ -160,7 +161,7 @@ test("docker compose up дава работещо приложение, коет
     compose("down");
     await expect(page.request.get("/api/health")).rejects.toThrow();
 
-    compose("up", "--detach", "--wait");
+    compose("up", "--detach", "--wait", "app", "db");
     await page.goto("/");
 
     await expect(messages(page)).toHaveCount(3);

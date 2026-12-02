@@ -4,9 +4,12 @@ import { AskedLines } from "@/components/chat/AskedLines";
 import { ChatMessage as ChatBubble } from "@/components/chat/ChatMessage";
 import { Composer } from "@/components/chat/Composer";
 import { Button } from "@/components/ui/button";
+import { MessageText } from "@/features/documents/MessageText";
+import { useDocuments } from "@/features/documents/useDocuments";
 import { PanelPreview } from "@/features/panel/PanelPreview";
 import { t } from "@/i18n/bg";
 import { type ChatApi, chatApi } from "@/lib/chat-api";
+import { type DocumentsApi, documentsApi } from "@/lib/documents-api";
 import { ChatProposals } from "./ChatProposals";
 
 function Message(props: {
@@ -31,7 +34,7 @@ function Message(props: {
         data-author={author}
         data-streaming={props.streaming ? "true" : undefined}
       >
-        {props.text}
+        <MessageText text={props.text} />
       </ChatBubble>
       {props.preview && (
         <PanelPreview buildId={props.preview.buildId} panelKey={props.preview.key} />
@@ -45,7 +48,15 @@ function Message(props: {
 type Live = { colleague: ChatColleague | null; text: string };
 
 /** Чатът с KOLEGA и колегите: записаният разговор, отговор на части и нов опит при грешка. */
-export function Chat({ api = chatApi, title = t.chat.title }: { api?: ChatApi; title?: string }) {
+export function Chat({
+  api = chatApi,
+  title = t.chat.title,
+  documents = documentsApi,
+}: {
+  api?: ChatApi;
+  title?: string;
+  documents?: DocumentsApi;
+}) {
   /** Записаните съобщения. `null` значи, че разговорът още се зарежда. */
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [draft, setDraft] = useState("");
@@ -156,6 +167,15 @@ export function Chat({ api = chatApi, title = t.chat.title }: { api?: ChatApi; t
   const unanswered = !busy && sending === null && messages?.at(-1)?.role === "user";
   // KOLEGA пита кой колега да поеме: бутоните са само под последното съобщение.
   const choices = !busy && sending === null ? (messages?.at(-1)?.choices ?? []) : [];
+  // Документът отива при колегата, с когото се говори в момента.
+  const attachment = useDocuments({
+    api: documents,
+    colleague: messages?.findLast((message) => message.role === "assistant")?.colleague ?? null,
+    disabled: busy || messages === null,
+    lastMessageId: messages?.at(-1)?.id,
+    onMessages: (added) => setMessages((list) => [...(list ?? []), ...added]),
+    onReady: () => void api.load().then(setMessages, () => {}),
+  });
 
   return (
     <section aria-label={title} className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col">
@@ -233,7 +253,9 @@ export function Chat({ api = chatApi, title = t.chat.title }: { api?: ChatApi; t
       </div>
 
       <div className="border-t px-4 py-3">
+        {attachment.notice}
         <Composer
+          leading={attachment.attach}
           multiline
           label={t.chat.inputLabel}
           placeholder={t.chat.placeholder}

@@ -5,6 +5,13 @@ import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
 import { migrateDatabase, openDatabase } from "./db/client.ts";
 import { LOCAL_OWNER } from "./db/owner.ts";
+import {
+  DOCLING_OCR_LANGUAGES,
+  doclingExtractor,
+  fakeExtractor,
+  missingDoclingExtractor,
+} from "./documents/extract.ts";
+import { createDocumentService } from "./documents/service.ts";
 import { createModelLayer, defaultProviders } from "./models/layer.ts";
 import { ensureSampleModule } from "./modules/store.ts";
 import { PURGE_INTERVAL_MS, purgeTrash } from "./modules/trash.ts";
@@ -13,6 +20,8 @@ import { ensureSamplePanel } from "./panel/store.ts";
 
 /** С този аргумент `pnpm dev` пуска сървъра с примерния модул. */
 export const SAMPLE_FLAG = "--sample";
+
+const DEFAULT_DOCUMENTS_DIR = ".data/documents";
 
 export type RunningServer = {
   port: number;
@@ -35,27 +44,42 @@ export async function startServer(
     await ensureSamplePanel(database.db, { ownerId: LOCAL_OWNER, moduleId: sample.moduleId });
   }
 
+  const models = createModelLayer({
+    models: config.models,
+    providers: defaultProviders({ anthropicApiKey: config.anthropicApiKey, local: config.local }),
+  });
+  // Без настройка документите са до вградената база, в папка .data.
+  const documentsDir = config.documentsDir ?? DEFAULT_DOCUMENTS_DIR;
+  await mkdir(documentsDir, { recursive: true });
+  const documents = createDocumentService({
+    db: database.db,
+    models,
+    dir: documentsDir,
+    extractor:
+      config.extractor === "fake"
+        ? fakeExtractor
+        : config.doclingUrl
+          ? doclingExtractor({ url: config.doclingUrl, ocrLanguages: DOCLING_OCR_LANGUAGES })
+          : missingDoclingExtractor,
+    now: () => new Date(),
+  });
+  await documents.resume();
+
   // Колегите с изтекъл срок в кошчето се трият при пускане и после на всеки час.
   const purge = () =>
-    purgeTrash(database.db, new Date()).catch((error) =>
+    purgeTrash(database.db, new Date(), documents).catch((error) =>
       console.error("Кошчето не се изчисти:", error),
     );
   await purge();
   const purgeTimer = setInterval(purge, PURGE_INTERVAL_MS);
   purgeTimer.unref();
 
-  const models = createModelLayer({
-    models: config.models,
-    providers: defaultProviders({ anthropicApiKey: config.anthropicApiKey, local: config.local }),
-  });
-  if (config.documentsDir) {
-    await mkdir(config.documentsDir, { recursive: true });
-  }
   const app = createApp({
     db: database.db,
     models,
     buildPanel: options.buildPanel,
     webDir: config.webDir,
+    documents,
   });
   const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
     const started = serve({ fetch: app.fetch, port: config.port }, () => resolve(started));
@@ -72,6 +96,7 @@ export async function startServer(
           server.closeAllConnections();
         }
       });
+      await documents.idle();
       await database.close();
     },
   };

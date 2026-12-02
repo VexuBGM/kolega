@@ -149,6 +149,26 @@ function lastUserText(options: StreamOptions): string {
 }
 
 /**
+ * Ехо моделът посочва страница от документ в инструкциите си: първата, в която се среща
+ * дума от поне 5 букви от въпроса. Така и пробите в браузър стигат до линк към страница.
+ */
+function echoCitation(options: StreamOptions, question: string): string | null {
+  const system = options.prompt
+    .map((entry) => (entry.role === "system" ? entry.content : ""))
+    .join("\n");
+  const words = question.toLowerCase().match(/[\p{L}\p{N}]{5,}/gu) ?? [];
+  for (const document of system.matchAll(/<document id="([^"]+)"[^>]*>([\s\S]*?)<\/document>/g)) {
+    for (const page of (document[2] ?? "").matchAll(/<page number="(\d+)">([\s\S]*?)<\/page>/g)) {
+      const text = (page[2] ?? "").toLowerCase();
+      if (words.some((word) => text.includes(word))) {
+        return `[[doc:${document[1]}#${page[1]}]]`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Ехо доставчик за проби през истинското приложение (`KOLEGA_MODEL_KOLEGA=fake:echo`):
  * без мрежа и без ключ повтаря последното съобщение на потребителя, бавно и на части.
  */
@@ -173,7 +193,7 @@ export function createEchoProvider(options: { chunkDelayInMs: number }): ModelPr
             ? { toolCalls: [{ toolName: REMEMBER_TOOL, input: { fact: remembered } }] }
             : fails
               ? { text: "Започвам да отговарям, но", error: "Ехо моделът падна нарочно." }
-              : echoAnswer(text);
+              : [echoAnswer(text), echoCitation(callOptions, text)].filter(Boolean).join(" ");
         return { stream: streamOf(answer, options.chunkDelayInMs) };
       },
     });

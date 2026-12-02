@@ -4,6 +4,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Chat } from "@/features/chat/Chat";
 import { t } from "@/i18n/bg";
 import { type ChatApi, colleagueChatApi } from "@/lib/chat-api";
+import { createDocumentsApi } from "@/lib/documents-api";
 import { fetchModule } from "@/lib/modules-api";
 import { colleaguePath } from "./ColleagueList";
 
@@ -30,6 +31,8 @@ export function ColleagueChatScreen(props: {
   const { moduleId, load = fetchModule } = props;
   const [name, setName] = useState<string | null>(null);
   const api = useMemo(() => props.api ?? colleagueChatApi(moduleId), [props.api, moduleId]);
+  // Документ, прикачен тук, е на този колега, а съобщенията за него са в този чат.
+  const documents = useMemo(() => createDocumentsApi(undefined, { chat: moduleId }), [moduleId]);
 
   useEffect(() => {
     let current = true;
@@ -59,7 +62,7 @@ export function ColleagueChatScreen(props: {
           <p className="truncate text-muted-foreground text-xs">{t.colleagues.chatIntro(title)}</p>
         </div>
       </header>
-      <Chat api={api} title={t.colleagues.chatTitle(title)} />
+      <Chat api={api} title={t.colleagues.chatTitle(title)} documents={documents} />
     </main>
   );
 }

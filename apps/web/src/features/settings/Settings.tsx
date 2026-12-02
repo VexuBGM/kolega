@@ -2,6 +2,7 @@ import type { MemoryFact, MemoryResponse } from "@kolega/shared";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { DocumentSettings } from "@/features/documents/DocumentSettings";
 import { t } from "@/i18n/bg";
 import { type MemoryApi, memoryApi } from "@/lib/memory-api";
 import type { ColleaguesApi, ModelSettingsApi } from "@/lib/settings-api";
@@ -134,7 +135,8 @@ export function Settings(props: {
         api={props.colleagues}
         onChange={() => setRevision((value) => value + 1)}
       />
-      {/* След изтриване или връщане на колега паметта се зарежда наново. */}
+      {/* След изтриване или връщане на колега документите и паметта се зареждат наново. */}
+      <DocumentSettings key={`documents-${revision}`} colleagues={props.colleagues} />
       <MemorySettings key={revision} api={props.memory} />
     </section>
   );

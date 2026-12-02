@@ -1,5 +1,5 @@
 import type { ModuleDetails, PanelStatus } from "@kolega/shared";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ColleagueList, colleagueIdFromPath, colleaguePath } from "./ColleagueList";
 import { ColleagueScreen } from "./ColleagueScreen";
@@ -90,8 +90,11 @@ describe("ColleagueScreen", () => {
     expect(frame.getAttribute("src")).toBe("/api/modules/m-1/panel?k=abc");
     expect(frame.hasAttribute("allow")).toBe(false);
     expect(screen.getByRole("heading", { name: "Треньор" })).toBeDefined();
-    // Приложението слуша за нови записи на точно този колега.
-    expect(sources).toEqual([{ url: "/api/modules/m-1/events", closed: false }]);
+    // Приложението слуша за нови записи на точно този колега. Потокът се отваря в effect
+    // след показването на iframe, затова тестът го чака.
+    await waitFor(() =>
+      expect(sources).toEqual([{ url: "/api/modules/m-1/events", closed: false }]),
+    );
   });
 
   it("при затваряне на екрана спира да слуша за записи", async () => {

@@ -6,6 +6,7 @@ import type { Db } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import {
   chatMessages,
+  documents,
   memoryFacts,
   modules,
   moduleVersions,
@@ -17,8 +18,8 @@ import {
 /**
  * Кошчето за колеги (#67). Изтритият колега остава с всичките си данни и може да се върне.
  * След `TRASH_DAYS` дни се трие завинаги: модулът, версиите, записите с историята им,
- * паметта му, предложенията от и към него (#66) и съобщенията, които е писал или са
- * в отделния му чат.
+ * паметта му, предложенията от и към него (#66), съобщенията, които е писал или са
+ * в отделния му чат, и документите му (редовете тук, файловете с `removeFiles`).
  */
 export const TRASH_DAYS = 30;
 
@@ -82,9 +83,14 @@ export async function listTrash(db: Db, ownerId: string): Promise<TrashEntry[]> 
  * Трие завинаги колегите, стояли в кошчето над `TRASH_DAYS` дни, на всички собственици.
  * Връща колко колеги са изтрити.
  */
-export async function purgeTrash(db: Db, now: Date): Promise<number> {
+export async function purgeTrash(
+  db: Db,
+  now: Date,
+  files?: { removeFiles(ids: string[]): Promise<void> },
+): Promise<number> {
   const cutoff = new Date(now.getTime() - TRASH_DAYS * DAY_MS);
-  return db.transaction(async (tx) => {
+  let documentIds: string[] = [];
+  const purged = await db.transaction(async (tx) => {
     const expired = await tx
       .select({ id: modules.id })
       .from(modules)
@@ -100,6 +106,11 @@ export async function purgeTrash(db: Db, now: Date): Promise<number> {
     await tx
       .delete(proposals)
       .where(or(inArray(proposals.fromModuleId, ids), inArray(proposals.toModuleId, ids)));
+    const removed = await tx
+      .delete(documents)
+      .where(or(inArray(documents.moduleId, ids), inArray(documents.chat, ids)))
+      .returning({ id: documents.id });
+    documentIds = removed.map((row) => row.id);
     await tx
       .delete(chatMessages)
       .where(or(inArray(chatMessages.moduleId, ids), inArray(chatMessages.chatModuleId, ids)));
@@ -107,6 +118,9 @@ export async function purgeTrash(db: Db, now: Date): Promise<number> {
     await tx.delete(modules).where(inArray(modules.id, ids));
     return ids.length;
   });
+  // Файловете се трият чак когато редовете ги няма: при грешка няма ред без файл.
+  await files?.removeFiles(documentIds);
+  return purged;
 }
 
 /** Колко често сървърът проверява за колеги с изтекъл срок в кошчето. */
@@ -115,13 +129,17 @@ export const PURGE_INTERVAL_MS = 60 * 60 * 1000;
 const trashRequest = z.strictObject({ moduleId: z.string().min(1) });
 
 /** Кошчето в настройките: изтриване на колега, списък и връщане. */
-export function trashRoutes(deps: { db: Db; now: () => Date }) {
+export function trashRoutes(deps: {
+  db: Db;
+  now: () => Date;
+  documents?: { removeFiles(ids: string[]): Promise<void> } | undefined;
+}) {
   const app = new Hono();
   // Засега потребителят е един и няма вход.
   const ownerId = LOCAL_OWNER;
 
   app.get("/", async (c) => {
-    await purgeTrash(deps.db, deps.now());
+    await purgeTrash(deps.db, deps.now(), deps.documents);
     return c.json({ modules: await listTrash(deps.db, ownerId) } satisfies TrashResponse);
   });
 

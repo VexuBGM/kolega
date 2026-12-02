@@ -4,6 +4,7 @@ import {
 } from "@/features/colleagues/ColleagueChatScreen";
 import { colleagueIdFromPath } from "@/features/colleagues/ColleagueList";
 import { ColleagueScreen } from "@/features/colleagues/ColleagueScreen";
+import { documentPage } from "@/features/documents/pages";
 import { HealthStatus } from "@/features/health/HealthStatus";
 import { Home } from "@/features/home/Home";
 import { SETTINGS_PATH } from "@/features/layout/Screen";
@@ -31,6 +32,16 @@ export function App() {
   const colleagueId = colleagueIdFromPath(window.location.pathname);
   if (colleagueId) {
     return <ColleagueScreen moduleId={colleagueId} />;
+  }
+  // Прегледът на документ има свой линк „Към чата“, затова е без горната лента.
+  const document = documentPage(window.location);
+  if (document) {
+    return (
+      <main className="flex min-h-dvh flex-col">
+        <OfflineBanner />
+        {document}
+      </main>
+    );
   }
   if (window.location.pathname !== SETTINGS_PATH) {
     return <Home />;
