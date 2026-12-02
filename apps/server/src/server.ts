@@ -32,7 +32,7 @@ export async function startServer(
 
   const models = createModelLayer({
     models: config.models,
-    providers: defaultProviders({ anthropicApiKey: config.anthropicApiKey }),
+    providers: defaultProviders({ anthropicApiKey: config.anthropicApiKey, local: config.local }),
   });
   if (config.documentsDir) {
     await mkdir(config.documentsDir, { recursive: true });

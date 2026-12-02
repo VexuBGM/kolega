@@ -24,6 +24,27 @@ export const MODEL_ENV: Record<ModelRole, string> = {
   codegen: "KOLEGA_MODEL_CODEGEN",
 };
 
+/**
+ * Връзката с локален модел през OpenAI-съвместим адрес (LM Studio, Ollama, vLLM, llama.cpp
+ * и всеки друг, който говори същия протокол). Ползват я ролите с доставчик `local`.
+ */
+export type LocalModelConfig = {
+  /** Адресът до `/v1` включително, например `http://localhost:1234/v1`. */
+  baseUrl: string | undefined;
+  /** Ключ, ако сървърът иска. Повечето локални сървъри не искат. */
+  apiKey: string | undefined;
+};
+
+/** Името на доставчика за локален модел в „доставчик:модел“. */
+export const LOCAL_PROVIDER = "local";
+
+export function localModelConfigFromEnv(env: Record<string, string | undefined>): LocalModelConfig {
+  return {
+    baseUrl: env.KOLEGA_LOCAL_BASE_URL?.trim().replace(/\/+$/, "") || undefined,
+    apiKey: env.KOLEGA_LOCAL_API_KEY?.trim() || undefined,
+  };
+}
+
 function parseModelRef(name: string, value: string): ModelRef {
   const separator = value.indexOf(":");
   const provider = value.slice(0, separator).trim();

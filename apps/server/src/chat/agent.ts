@@ -34,6 +34,21 @@ type AssistantPart = Exclude<
 >[number];
 
 const DEFAULT_MAX_STEPS = 8;
+/** Колко пъти подред моделът може да поправя сгрешено извикване на tool, преди да се откажем. */
+const MAX_TOOL_REPAIRS = 2;
+
+/**
+ * Моделът не успя да извика tool правилно и след поправките: непознат tool, аргументи,
+ * които не са JSON, или аргументи, които не минават проверката със Zod.
+ */
+export class ToolCallError extends Error {
+  constructor(lastProblem: string) {
+    super(
+      `Моделът не извика tool правилно и след ${MAX_TOOL_REPAIRS} поправки. Последно: ${lastProblem}`,
+    );
+    this.name = "ToolCallError";
+  }
+}
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -50,6 +65,7 @@ function failed(message: string): ToolOutput {
  * - Моделът сам решава дали да вика tool (`auto`); никога не се принуждава (#18).
  * - Всяко извикване се проверява със Zod. Невалидни аргументи, непознат tool и грешка
  *   в самия tool се връщат на модела като резултат, за да се поправи в следващата стъпка.
+ * - Ако моделът сгреши извикването повече от два пъти подред, спира с `ToolCallError`.
  * - Грешка от модела излиза като грешка от функцията.
  */
 export async function runAgent(options: {
@@ -77,6 +93,15 @@ export async function runAgent(options: {
   const messages = [...options.messages];
   const usage: AgentUsage = { inputTokens: 0, outputTokens: 0 };
   let text = "";
+  /** Колко стъпки подред са имали сгрешено извикване и какво е било последното. */
+  let badSteps = 0;
+  let lastProblem = "";
+
+  /** Извикване, което не стига до tool-а: връща се на модела, за да го поправи. */
+  function rejected(message: string): ToolOutput {
+    lastProblem = message;
+    return failed(message);
+  }
 
   async function resultOf(call: {
     toolName: string;
@@ -87,14 +112,14 @@ export async function runAgent(options: {
     const entry = tools[call.toolName];
     if (!entry) {
       const known = Object.keys(tools).join(", ");
-      return failed(`Няма tool „${call.toolName}“. Налични: ${known}.`);
+      return rejected(`Няма tool „${call.toolName}“. Налични: ${known || "няма"}.`);
     }
     if (call.invalid) {
-      return failed(`Аргументите не са валиден JSON: ${errorText(call.error)}`);
+      return rejected(`Аргументите не са валиден JSON: ${errorText(call.error)}`);
     }
     const parsed = entry.inputSchema.safeParse(call.input);
     if (!parsed.success) {
-      return failed(
+      return rejected(
         `Невалидни аргументи за „${call.toolName}“:\n${z.prettifyError(parsed.error)}\nПоправи ги и извикай tool-а пак.`,
       );
     }
@@ -117,6 +142,7 @@ export async function runAgent(options: {
       onError: () => {},
     });
 
+    lastProblem = "";
     const said: AssistantPart[] = [];
     const answered: ToolResultPart[] = [];
     let stepText = "";
@@ -150,6 +176,14 @@ export async function runAgent(options: {
 
     if (answered.length === 0) {
       return { text, steps: step, usage };
+    }
+    if (lastProblem === "") {
+      badSteps = 0;
+    } else {
+      badSteps += 1;
+      if (badSteps > MAX_TOOL_REPAIRS) {
+        throw new ToolCallError(lastProblem);
+      }
     }
     messages.push({
       role: "assistant",

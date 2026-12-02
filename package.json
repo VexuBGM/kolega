@@ -16,7 +16,8 @@
     "build": "pnpm -r build",
     "e2e": "playwright test",
     "docker:smoke": "playwright test -c playwright.docker.config.ts",
-    "eval": "pnpm --filter @kolega/server eval"
+    "eval": "pnpm --filter @kolega/server eval",
+    "check:model": "pnpm --filter @kolega/server check:model"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
