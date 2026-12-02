@@ -1,4 +1,6 @@
 import { Chat } from "@/features/chat/Chat";
+import { ColleagueList, colleagueIdFromPath } from "@/features/colleagues/ColleagueList";
+import { ColleagueScreen } from "@/features/colleagues/ColleagueScreen";
 import { HealthStatus } from "@/features/health/HealthStatus";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { Showcase } from "@/features/showcase/Showcase";
@@ -11,6 +13,10 @@ export function App() {
   if (window.location.pathname === SHOWCASE_PATH) {
     return <Showcase />;
   }
+  const colleagueId = colleagueIdFromPath(window.location.pathname);
+  if (colleagueId) {
+    return <ColleagueScreen moduleId={colleagueId} />;
+  }
   return (
     <main className="flex h-dvh flex-col">
       <header className="flex items-center justify-between gap-3 border-b px-4 py-2">
@@ -18,6 +24,7 @@ export function App() {
         <ThemeToggle />
       </header>
       <OfflineBanner />
+      <ColleagueList />
       <Chat />
       <footer className="flex justify-center border-t p-4">
         <HealthStatus />

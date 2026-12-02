@@ -1,5 +1,5 @@
 {
-  "id": "24003c0c-cd62-422a-8d0e-98d9e0d73bb1",
+  "id": "06e52109-c7c6-4335-a02e-3f88cd31e414",
   "prevId": "f8bee2ce-1b27-4b99-85bf-77837df03334",
   "version": "7",
   "dialect": "postgresql",
@@ -68,6 +68,30 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "panel_source": {
+          "name": "panel_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "panel_html": {
+          "name": "panel_html",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "panel_build_key": {
+          "name": "panel_build_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "panel_build_error": {
+          "name": "panel_build_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -441,12 +465,6 @@
         },
         "choices": {
           "name": "choices",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "asks": {
-          "name": "asks",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
