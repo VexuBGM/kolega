@@ -1,0 +1,43 @@
+/** Текстовете за документите (#69). Част от `bg` в bg.ts. */
+export const bgDocuments = {
+  attach: "Прикачи документ",
+  uploading: (name: string) => `Качвам „${name}“…`,
+  processing: "Документът се обработва…",
+  errors: {
+    "no-file": "Не избра файл.",
+    format: "Този формат не се приема. Може PDF, DOCX, снимка (JPG, PNG, HEIC), TXT или MD.",
+    "too-big": "Файлът е над 50 MB. Не мога да го взема.",
+    "too-many-pages": "Документът има над 1000 страници. Не мога да го взема.",
+    "unknown-colleague": "Не намирам този колега.",
+    network: "Файлът не стигна до сървъра. Провери връзката и опитай пак.",
+  },
+  /** Линкът в отговора на колегата към страница от документ. */
+  pageLink: (page: number) => `стр. ${page}`,
+  pageLinkLabel: (page: number) => `Отвори документа на страница ${page}`,
+  page: (page: number) => `Страница ${page}`,
+  backToChat: "Към чата",
+  openFile: "Отвори файла",
+  loading: "Зареждам…",
+  notFound: "Няма такъв документ.",
+  inTrash: "Документът е в кошчето.",
+  notReady: "Документът още се обработва.",
+  failed: "Документът не можа да се прочете.",
+  documents: "Документи",
+  settingsIntro:
+    "Документите, които си дал на всеки колега. Изтритите стоят в кошчето на колегата 30 дни.",
+  ofColleague: (name: string) => `Документи на ${name}`,
+  none: "Още няма документи. Прикачи ги в чата.",
+  trash: "Кошче за документи",
+  status: {
+    processing: "обработва се",
+    ready: "готов",
+    failed: "не се прочете",
+  },
+  pages: (count: number) => (count === 1 ? "1 страница" : `${count} страници`),
+  remove: "Изтрий",
+  removeLabel: (name: string) => `Изтрий документа „${name}“`,
+  restoreLabel: (name: string) => `Върни документа „${name}“`,
+  confirmRemove: (name: string) => `Да изтрия ли „${name}“? Ще стои в кошчето 30 дни.`,
+  cancel: "Откажи",
+  restore: "Върни",
+} as const;

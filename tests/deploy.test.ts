@@ -35,10 +35,32 @@ const section = (title: string) =>
     ?.split(/^## /m)[0] ?? "";
 
 describe("docker-compose.yml", () => {
-  it("има точно приложението и PostgreSQL", () => {
+  it("има точно приложението, PostgreSQL и Docling", () => {
     const { services } = compose();
-    expect(Object.keys(services).sort()).toEqual(["app", "db"]);
+    expect(Object.keys(services).sort()).toEqual(["app", "db", "docling"]);
     expect(services.db?.image).toMatch(/^postgres:\d+/);
+  });
+
+  it("приложението вади текста от документите с Docling в отделен контейнер, без порт навън", () => {
+    const { services } = compose();
+    expect(services.docling?.build).toMatchObject({ context: "docker/docling" });
+    expect(services.docling?.restart).toBe("unless-stopped");
+    expect(services.docling?.ports).toBeUndefined();
+    expect(services.app?.environment?.KOLEGA_DOCLING_URL).toBe("http://docling:5001");
+    // Проверката на образа не тегли Docling.
+    expect(JSON.stringify(services.docling)).toContain("KOLEGA_DOCLING_REPLICAS:-1");
+    expect(read("docker/smoke.spec.ts")).toContain('KOLEGA_DOCLING_REPLICAS: "0"');
+    expect(read("docker/smoke.spec.ts")).toContain('compose("build", "app")');
+  });
+
+  it("образът на Docling е официалният, с модела за OCR на кирилица свален при build", () => {
+    const dockerfile = read("docker/docling/Dockerfile");
+    expect(dockerfile).toContain("quay.io/docling-project/docling-serve-cpu");
+    // Docling не тегли модели, докато работи, а в официалния образ няма кирилица.
+    expect(dockerfile).toMatch(
+      /docling-tools models download rapidocr --rapidocr-backend-lang onnxruntime:cyrillic/,
+    );
+    expect(read(".github/workflows/docling.yml")).toContain("docker compose build docling");
   });
 
   it("приложението е на един порт и само за самата машина, базата не се вижда отвън", () => {
@@ -139,8 +161,8 @@ describe("проверка на образа в GitHub Actions", () => {
 
   it("тестът вдига образа през docker compose с фалшивия модел и го сваля и вдига пак", () => {
     const spec = read("docker/smoke.spec.ts");
-    expect(spec).toContain('compose("build")');
-    expect(spec).toContain('compose("up", "--detach", "--wait")');
+    expect(spec).toContain('compose("build", "app")');
+    expect(spec).toContain('compose("up", "--detach", "--wait", "app", "db")');
     expect(spec).toContain('compose("down")');
     expect(spec).toContain("KOLEGA_MODEL_KOLEGA=fake:echo");
     expect(spec).toContain("__drizzle_migrations");

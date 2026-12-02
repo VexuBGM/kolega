@@ -18,6 +18,10 @@ export type Config = {
   webDir: string | undefined;
   /** Папка за документите. Заедно с базата това е всичко за архивиране. */
   documentsDir: string | undefined;
+  /** Адресът на Docling (docling-serve), който вади текста от документите. */
+  doclingUrl: string | undefined;
+  /** `fake` е фалшивият извличач без Docling: за пробите в браузър. */
+  extractor: "docling" | "fake";
 };
 
 /** Без `DATABASE_URL` приложението ползва вградена база в папка `.data`, за да тръгва без Docker. */
@@ -44,5 +48,7 @@ export function loadConfig(env: Env): Config {
     models: modelsConfigFromEnv(env),
     webDir: env.KOLEGA_WEB_DIR || undefined,
     documentsDir: env.KOLEGA_DOCUMENTS_DIR || undefined,
+    doclingUrl: env.KOLEGA_DOCLING_URL || undefined,
+    extractor: env.KOLEGA_EXTRACTOR === "fake" ? "fake" : "docling",
   };
 }

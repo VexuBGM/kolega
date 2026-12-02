@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useState } from "react";
 import { t } from "@/i18n/bg";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +17,8 @@ type ComposerProps = {
   multiline?: boolean;
   /** Изпращането е спряно, но в полето може да се пише. */
   sendDisabled?: boolean;
+  /** Нещо преди полето, например бутон за прикачване. */
+  leading?: ReactNode;
 };
 
 /** Поле за писане в чата. */
@@ -56,6 +58,7 @@ export function Composer(props: ComposerProps) {
 
   return (
     <form data-slot="composer" className="flex items-end gap-2" onSubmit={submit}>
+      {props.leading}
       {props.multiline ? (
         <textarea
           value={text}

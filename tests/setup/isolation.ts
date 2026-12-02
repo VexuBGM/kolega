@@ -9,6 +9,8 @@ export const REMOVED_ENV = [
   "DATABASE_URL",
   "KOLEGA_LOCAL_BASE_URL",
   "KOLEGA_LOCAL_API_KEY",
+  // Тестовете ползват фалшивия извличач на текст, не Docling.
+  "KOLEGA_DOCLING_URL",
 ];
 
 for (const name of REMOVED_ENV) {

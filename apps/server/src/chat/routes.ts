@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import { LOCAL_OWNER } from "../db/owner.ts";
+import type { DocumentService } from "../documents/service.ts";
 import { listCatalogue } from "../modules/store.ts";
 import { ToolCallError } from "./agent.ts";
 import { proposalRoutes } from "./proposal-routes.ts";
@@ -12,7 +13,7 @@ import { runTurn, type TurnDeps } from "./turn.ts";
 
 const sendRequest = z.object({ text: z.string().trim().min(1) });
 
-export function chatRoutes(deps: TurnDeps) {
+export function chatRoutes(deps: TurnDeps & { documents?: DocumentService }) {
   const app = new Hono();
   // Засега потребителят е един и няма вход.
   const ownerId = LOCAL_OWNER;
@@ -21,7 +22,12 @@ export function chatRoutes(deps: TurnDeps) {
    * Отговорът на KOLEGA или на колега като поток от събития, по едно на ред. Отговорът се
    * записва чак когато е цял; при грешка от модела записаното дотук остава и може да се опита пак.
    */
-  function streamReply(c: Context, saved: ChatMessage | undefined, chat?: string) {
+  function streamReply(
+    c: Context,
+    saved: ChatMessage | undefined,
+    chat?: string,
+    answered?: ChatMessage | null,
+  ) {
     c.header("content-type", "application/x-ndjson; charset=utf-8");
     c.header("cache-control", "no-cache");
     return stream(c, async (out) => {
@@ -34,6 +40,11 @@ export function chatRoutes(deps: TurnDeps) {
 
       if (saved) {
         await emit({ type: "user-message", message: saved });
+      }
+      if (answered) {
+        // Отговор на въпрос за документ: отговаря колегата без модел.
+        await emit({ type: "done", message: answered });
+        return;
       }
       try {
         await runTurn(deps, ownerId, { emit, chat });
@@ -64,7 +75,8 @@ export function chatRoutes(deps: TurnDeps) {
       return c.json({ error: "invalid-message" }, 400);
     }
     const saved = await addMessage(deps.db, ownerId, "user", body.data.text, { chat });
-    return streamReply(c, saved, chat);
+    const answered = await deps.documents?.answer(ownerId, body.data.text, chat ?? null);
+    return streamReply(c, saved, chat, answered);
   }
 
   /** Нов опит за отговор на последното съобщение, останало без отговор. */
