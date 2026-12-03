@@ -560,6 +560,86 @@ describe("документи на колега", () => {
     expect((await listOf(app, coachId)).documents.map((document) => document.id)).toEqual([oldId]);
   });
 
+  /** Всички съобщения от отговора на чата, по реда им. */
+  async function replies(app: App, text: string) {
+    const response = await app.request("/api/chat/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    return (await response.text())
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line) => JSON.parse(line) as ChatStreamEvent)
+      .flatMap((event) => (event.type === "message" || event.type === "done" ? [event] : []));
+  }
+
+  it("два документа чакат избор: след отговора за единия KOLEGA пита за другия (#188)", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app, documents } = appWith();
+    await uploaded(app, "smetki.pdf", makeTextPdf(["Ток 80 лв."]), null);
+    await uploaded(app, "trenirovki.pdf", makeTextPdf(["5 км."]), null);
+
+    const first = await replies(app, "Треньор");
+
+    expect(first.map((event) => [event.type, event.message.text])).toEqual([
+      ["message", t.documents.received("trenirovki.pdf")],
+      ["done", t.documents.whichColleague("smetki.pdf", null)],
+    ]);
+    expect(first[1]?.message.choices).toEqual(["Треньор", "Финанси"]);
+    expect((await history(app)).at(-1)?.text).toBe(t.documents.whichColleague("smetki.pdf", null));
+
+    const second = await replies(app, "Финанси");
+    expect(second.map((event) => event.message.text)).toEqual([t.documents.received("smetki.pdf")]);
+    await documents.idle();
+    const financesId = second[0]?.message.colleague?.id as string;
+    expect((await listOf(app, financesId)).documents.map((document) => document.name)).toEqual([
+      "smetki.pdf",
+    ]);
+    expect((await listOf(app, coachId)).documents.map((document) => document.name)).toEqual([
+      "trenirovki.pdf",
+    ]);
+  });
+
+  it("съобщението „готов“ след въпроса за следващия документ не пречи на отговора", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app, documents } = appWith();
+    await uploaded(app, "smetki.pdf", makeTextPdf(["Ток 80 лв."]), null);
+    await uploaded(app, "trenirovki.pdf", makeTextPdf(["5 км."]), null);
+    await replies(app, "Треньор");
+    await documents.idle();
+    expect((await history(app)).at(-1)?.text).toBe(t.documents.ready("trenirovki.pdf"));
+
+    const second = await replies(app, "Финанси");
+
+    expect(second.map((event) => event.message.text)).toEqual([t.documents.received("smetki.pdf")]);
+  });
+
+  it("отговор на по-стар въпрос, след който потребителят е писал, не се приема", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app } = appWith({ colleague: ["Здрасти.", "Тук съм."] });
+    await uploaded(app, "smetki.pdf", makeTextPdf(["Ток 80 лв."]), null);
+    await send(app, "Треньор, здравей");
+
+    expect((await send(app, "Финанси")).text).not.toBe(t.documents.received("smetki.pdf"));
+  });
+
+  it("докато документът още чака „Замени“ или „Остави стария“, не се пита за следващия", async () => {
+    const { app, documents } = appWith();
+    await readyPlan(app, documents);
+    await uploaded(app, "drug.pdf", makeTextPdf(["Друг."]), null);
+    await uploaded(app, "plan.pdf", makeTextPdf(["Нов план."]), null);
+
+    const chosen = await replies(app, "Треньор");
+    expect(chosen.map((event) => event.message.text)).toEqual([t.documents.sameName("plan.pdf")]);
+
+    const kept = await replies(app, t.documents.keepOld);
+    expect(kept.map((event) => event.message.text)).toEqual([
+      t.documents.keptOld("plan.pdf"),
+      t.documents.whichColleague("drug.pdf", null),
+    ]);
+  });
+
   it("без чакащ документ новият разговор е празен", async () => {
     const { app, documents } = appWith();
     await readyPlan(app, documents);

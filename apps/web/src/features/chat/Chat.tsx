@@ -172,8 +172,14 @@ export function Chat({
   const written = live.filter((part) => part.text !== "");
   const writer = live.at(-1)?.colleague ?? null;
   const unanswered = !busy && sending === null && messages?.at(-1)?.role === "user";
-  // KOLEGA пита кой колега да поеме: бутоните са само под последното съобщение.
-  const choices = !busy && sending === null ? (messages?.at(-1)?.choices ?? []) : [];
+  // Бутоните са на последния въпрос, докато потребителят не е писал след него. Съобщение
+  // като „готов“ след въпроса не ги маха (#188).
+  const lastQuestion = messages?.findLastIndex((message) => message.choices?.length) ?? -1;
+  const answered = messages?.slice(lastQuestion + 1).some((message) => message.role === "user");
+  const choices =
+    !busy && sending === null && lastQuestion >= 0 && !answered
+      ? (messages?.[lastQuestion]?.choices ?? [])
+      : [];
   // Документът отива при колегата, с когото се говори в момента.
   const attachment = useDocuments({
     api: documents,

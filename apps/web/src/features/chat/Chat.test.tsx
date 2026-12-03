@@ -417,6 +417,20 @@ describe("Chat", () => {
 
       expect(screen.queryByRole("group", { name: t.chat.choose })).toBeNull();
     });
+
+    it("бутоните остават, ако след въпроса дойде съобщение, без потребителят да е отговорил (#188)", async () => {
+      const { api } = fakeApi([
+        intro,
+        { ...message("assistant", "На кой колега да дам „smetki.pdf“?"), choices: ["Финанси"] },
+        message("assistant", "„trenirovki.pdf“ е готов."),
+      ]);
+      render(<Chat api={api} />);
+
+      await screen.findByText("„trenirovki.pdf“ е готов.");
+
+      const choices = screen.getByRole("group", { name: t.chat.choose });
+      expect(choices.textContent).toBe("Финанси");
+    });
   });
 
   describe("преглед на панела при строенето (#63)", () => {
