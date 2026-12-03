@@ -9,6 +9,7 @@ import type { DocumentService } from "../documents/service.ts";
 import { listCatalogue } from "../modules/store.ts";
 import { ToolCallError } from "./agent.ts";
 import { proposalRoutes } from "./proposal-routes.ts";
+import { carryPendingProposals } from "./proposals.ts";
 import { addMessage, listMessages, openChat, startNewChat } from "./store.ts";
 import { runTurn, type TurnDeps } from "./turn.ts";
 
@@ -100,6 +101,7 @@ export function chatRoutes(deps: TurnDeps & { documents?: DocumentService }) {
     await deps.db.transaction(async (tx) => {
       await startNewChat(tx, ownerId, null);
       await pauseBuild(tx, ownerId);
+      await carryPendingProposals(tx, ownerId, null);
     });
     return c.json({ messages: await listMessages(deps.db, ownerId) } satisfies ChatHistoryResponse);
   });
@@ -125,7 +127,10 @@ export function chatRoutes(deps: TurnDeps & { documents?: DocumentService }) {
     if (!chat) {
       return c.json({ error: "not-found" }, 404);
     }
-    await startNewChat(deps.db, ownerId, chat);
+    await deps.db.transaction(async (tx) => {
+      await startNewChat(tx, ownerId, chat);
+      await carryPendingProposals(tx, ownerId, chat);
+    });
     const messages = await listMessages(deps.db, ownerId, chat);
     return c.json({ messages } satisfies ChatHistoryResponse);
   });

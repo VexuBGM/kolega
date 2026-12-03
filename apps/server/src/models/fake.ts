@@ -1,5 +1,6 @@
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import { PROPOSE_TOOL } from "../chat/proposals.ts";
 import { REMEMBER_TOOL } from "../memory/agent-memory.ts";
 import type { ModelProvider } from "./layer.ts";
 
@@ -136,6 +137,12 @@ export const ECHO_BAD_TOOL_MARK = "[инструмент]";
  */
 export const ECHO_REMEMBER_MARK = "[запомни]";
 
+/**
+ * Съобщение с този знак кара ехо модела да предложи запис на друг колега (#66) с JSON-а
+ * след знака: `{"colleague": "...", "type": "...", "fields": {...}}`.
+ */
+export const ECHO_PROPOSE_MARK = "[предложи]";
+
 export function echoAnswer(text: string): string {
   return `Чух те: „${text}“. Аз съм фалшивият модел за проби и отговарям без истински AI.`;
 }
@@ -186,14 +193,17 @@ export function createEchoProvider(options: { chunkDelayInMs: number }): ModelPr
           failedOnce.add(text);
         }
         const remembered = text.split(ECHO_REMEMBER_MARK)[1]?.trim();
+        const proposed = text.split(ECHO_PROPOSE_MARK)[1]?.trim();
         const answered = callOptions.prompt.at(-1)?.role === "tool";
         const answer = text.includes(ECHO_BAD_TOOL_MARK)
           ? { toolCalls: [{ toolName: "несъществуващ", input: {} }] }
           : remembered && !answered
             ? { toolCalls: [{ toolName: REMEMBER_TOOL, input: { fact: remembered } }] }
-            : fails
-              ? { text: "Започвам да отговарям, но", error: "Ехо моделът падна нарочно." }
-              : [echoAnswer(text), echoCitation(callOptions, text)].filter(Boolean).join(" ");
+            : proposed && !answered
+              ? { toolCalls: [{ toolName: PROPOSE_TOOL, input: JSON.parse(proposed) }] }
+              : fails
+                ? { text: "Започвам да отговарям, но", error: "Ехо моделът падна нарочно." }
+                : [echoAnswer(text), echoCitation(callOptions, text)].filter(Boolean).join(" ");
         return { stream: streamOf(answer, options.chunkDelayInMs) };
       },
     });

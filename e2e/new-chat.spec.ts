@@ -151,3 +151,38 @@ test("главният чат с KOLEGA започва наново (390 и 1280
   await expect(page.getByText(old)).toHaveCount(0);
   await page.screenshot({ path: `${SHOTS}/180-kolega-glaven-1280.png` });
 });
+
+for (const size of [phone, laptop]) {
+  test(`чакащото предложение минава в новия разговор и се приема (#181, ${size.width} px)`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize(size);
+    const from = unique("Сметки");
+    const to = unique("Разходи");
+    const fromId = await createColleague(request, from);
+    const toId = await createColleague(request, to);
+    const proposal = { colleague: to, type: "разход", fields: { дата: "2026-12-02", сума: 7 } };
+
+    await page.goto(`/kolegi/${encodeURIComponent(fromId)}/chat`);
+    await expect(page.getByRole("heading", { name: `Чат с ${from}` })).toBeVisible();
+    await say(page, `[предложи] ${JSON.stringify(proposal)}`);
+    await expect(page.getByRole("button", { name: "Приеми" })).toBeVisible();
+
+    await Promise.all([
+      reloaded(page, `/api/chat/kolegi/${fromId}`),
+      page.getByRole("button", { name: "Нов разговор" }).click(),
+    ]);
+    await expect(page.getByText("Зареждам разговора…")).toHaveCount(0);
+    await expect(messages(page)).toHaveCount(1);
+    await expect(messages(page).first()).toContainText("Това предложение още чака решението ти.");
+    await expect(page.getByText("[предложи]")).toHaveCount(0);
+    await expectNoSidewaysScroll(page);
+    await page.screenshot({ path: `${SHOTS}/181-predlozhenie-sled-${size.width}.png` });
+
+    await page.getByRole("button", { name: "Приеми" }).click();
+    await expect(page.getByRole("button", { name: "Приеми" })).toHaveCount(0);
+    const listed = await tool(request, toId, "records_list", { type: "разход" });
+    expect(listed.result?.records?.map((record) => record.fields.сума)).toEqual([7]);
+  });
+}
