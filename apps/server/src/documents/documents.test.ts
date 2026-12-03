@@ -18,6 +18,7 @@ import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fake.ts";
 import { createModelLayer, defaultProviders } from "../models/layer.ts";
 import { ensureSampleModule, loadModuleSpec } from "../modules/store.ts";
+import { trashModule } from "../modules/trash.ts";
 import { fakeExtractor, type TextExtractor } from "./extract.ts";
 import { createDocumentService, type DocumentService } from "./service.ts";
 import { makeTextPdf } from "./test-pdf.ts";
@@ -638,6 +639,95 @@ describe("документи на колега", () => {
       t.documents.keptOld("plan.pdf"),
       t.documents.whichColleague("drug.pdf", null),
     ]);
+  });
+
+  it("колегата на чакащия документ е в кошчето: KOLEGA пита на кой друг колега да го даде (#189)", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app, documents } = appWith();
+    await readyPlan(app, documents);
+    await uploaded(app, "plan.pdf", makeTextPdf(["Нов план."]), coachId);
+    await trashModule(database.db, { ownerId: LOCAL_OWNER, moduleId: coachId }, now);
+
+    const fresh = await newChat(app);
+
+    expect(fresh).toEqual([
+      expect.objectContaining({
+        colleague: null,
+        text: t.documents.whichColleague("plan.pdf", null),
+        choices: ["Финанси"],
+      }),
+    ]);
+    const reply = await send(app, "Финанси");
+    expect(reply.text).toBe(t.documents.received("plan.pdf"));
+    await documents.idle();
+    const financesId = reply.colleague?.id as string;
+    expect((await listOf(app, financesId)).documents.map((document) => document.status)).toEqual([
+      "ready",
+    ]);
+  });
+
+  it("колегата отиде в кошчето, докато въпросът „Замени“ стои в чата: KOLEGA пита на кой друг колега", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app, documents } = appWith();
+    await readyPlan(app, documents);
+    await uploaded(app, "plan.pdf", makeTextPdf(["Нов план."]), coachId);
+    await trashModule(database.db, { ownerId: LOCAL_OWNER, moduleId: coachId }, now);
+
+    const reply = await send(app, t.documents.replace);
+
+    expect(reply).toMatchObject({
+      text: t.documents.whichColleague("plan.pdf", null),
+      choices: ["Финанси"],
+    });
+    expect((await send(app, "Финанси")).text).toBe(t.documents.received("plan.pdf"));
+  });
+
+  it("избраният колега отиде в кошчето преди избора: KOLEGA пита пак с останалите", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app } = appWith();
+    await uploaded(app, "smetki.pdf", makeTextPdf(["Ток 80 лв."]), null);
+    await trashModule(database.db, { ownerId: LOCAL_OWNER, moduleId: coachId }, now);
+
+    const reply = await send(app, "Треньор");
+
+    expect(reply).toMatchObject({
+      text: t.documents.whichColleague("smetki.pdf", null),
+      choices: ["Финанси"],
+    });
+  });
+
+  it("бутон на друг въпрос не се взима за отговор за чакащия документ", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app, documents } = appWith();
+    await uploaded(app, "smetki.pdf", makeTextPdf(["Ток 80 лв."]), null);
+    await trashModule(database.db, { ownerId: LOCAL_OWNER, moduleId: coachId }, now);
+    const other = async (choices: string[], answer: string) => {
+      await database.db.insert(chatMessages).values([
+        { ownerId: LOCAL_OWNER, role: "user", text: "искам колега за четене" },
+        { ownerId: LOCAL_OWNER, role: "assistant", text: "Колко подробно?", choices },
+        { ownerId: LOCAL_OWNER, role: "user", text: answer },
+      ]);
+      return documents.answer(LOCAL_OWNER, answer);
+    };
+
+    // Строителят пита нещо свое, а KOLEGA пита кой колега да поеме.
+    expect(await other(["Кратко", "Подробно"], "Кратко")).toBeNull();
+    expect(await other(["Финанси", "Треньор"], "Финанси")).toBeNull();
+    expect(await other(["Финанси", "Треньор"], "Треньор")).toBeNull();
+    const [row] = await database.db.select().from(documentsTable);
+    expect(row?.status).toBe("awaiting");
+  });
+
+  it("чакащ документ, а колеги вече няма: KOLEGA казва това и документът се маха", async () => {
+    const { app } = appWith();
+    await uploaded(app, "plan.pdf", makeTextPdf(["План."]), null);
+    await trashModule(database.db, { ownerId: LOCAL_OWNER, moduleId: coachId }, now);
+
+    const fresh = await newChat(app);
+
+    expect(fresh.map((message) => message.text)).toEqual([t.documents.noColleagues("plan.pdf")]);
+    expect(await database.db.select().from(documentsTable)).toEqual([]);
+    expect(await readdir(dir)).toEqual([]);
   });
 
   it("без чакащ документ новият разговор е празен", async () => {

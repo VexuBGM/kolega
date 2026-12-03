@@ -120,37 +120,92 @@ for (const size of [phone, laptop]) {
   });
 }
 
-test("главният чат с KOLEGA започва наново (390 и 1280 px)", async ({ page }) => {
-  await page.setViewportSize(phone);
-  await page.goto("/");
-  await page.getByRole("button", { name: "Отвори чата" }).click();
-  const dock = page.getByTestId("chat-dock");
-  await expect(dock).toHaveAttribute("data-open", "true");
-  const old = `Старо ${randomUUID().slice(0, 8)}`;
-  await say(page, old);
-  await expect(dock.getByText(old, { exact: true })).toBeVisible();
+// Главният чат е общ за тестовете: тези вървят един след друг.
+test.describe
+  .serial("главният чат", () => {
+    test("главният чат с KOLEGA започва наново (390 и 1280 px)", async ({ page }) => {
+      await page.setViewportSize(phone);
+      await page.goto("/");
+      await page.getByRole("button", { name: "Отвори чата" }).click();
+      const dock = page.getByTestId("chat-dock");
+      await expect(dock).toHaveAttribute("data-open", "true");
+      const old = `Старо ${randomUUID().slice(0, 8)}`;
+      await say(page, old);
+      await expect(dock.getByText(old, { exact: true })).toBeVisible();
 
-  const button = dock.getByRole("button", { name: "Нов разговор" });
-  await expect(button).toBeInViewport();
-  await Promise.all([reloaded(page, "/api/chat"), button.click()]);
-  await expect(dock.getByText("Зареждам разговора…")).toHaveCount(0);
-  await expect(dock.getByTestId("chat-message")).toHaveCount(0);
-  await expectNoSidewaysScroll(page);
-  await page.screenshot({ path: `${SHOTS}/180-kolega-glaven-390.png` });
+      const button = dock.getByRole("button", { name: "Нов разговор" });
+      await expect(button).toBeInViewport();
+      await Promise.all([reloaded(page, "/api/chat"), button.click()]);
+      await expect(dock.getByText("Зареждам разговора…")).toHaveCount(0);
+      await expect(dock.getByTestId("chat-message")).toHaveCount(0);
+      await expectNoSidewaysScroll(page);
+      await page.screenshot({ path: `${SHOTS}/180-kolega-glaven-390.png` });
 
-  // Лентата долу вече не показва старото съобщение.
-  await page.getByRole("button", { name: "Затвори чата" }).click();
-  await expect(page.getByRole("button", { name: "Отвори чата" })).not.toContainText(old);
+      // Лентата долу вече не показва старото съобщение.
+      await page.getByRole("button", { name: "Затвори чата" }).click();
+      await expect(page.getByRole("button", { name: "Отвори чата" })).not.toContainText(old);
 
-  await page.setViewportSize(laptop);
-  await page.reload();
-  await expect(dock.getByRole("button", { name: "Нов разговор" })).toBeVisible();
-  await expect(dock.getByTestId("chat-message")).toHaveCount(0);
-  await say(page, "Здрасти отново.");
-  await expect(dock.getByTestId("chat-message")).toHaveCount(2);
-  await expect(page.getByText(old)).toHaveCount(0);
-  await page.screenshot({ path: `${SHOTS}/180-kolega-glaven-1280.png` });
-});
+      await page.setViewportSize(laptop);
+      await page.reload();
+      await expect(dock.getByRole("button", { name: "Нов разговор" })).toBeVisible();
+      await expect(dock.getByTestId("chat-message")).toHaveCount(0);
+      await say(page, "Здрасти отново.");
+      await expect(dock.getByTestId("chat-message")).toHaveCount(2);
+      await expect(page.getByText(old)).toHaveCount(0);
+      await page.screenshot({ path: `${SHOTS}/180-kolega-glaven-1280.png` });
+    });
+
+    test("документ на колега в кошчето: KOLEGA пита на кой друг колега да го даде (#189)", async ({
+      page,
+      request,
+    }) => {
+      const gone = unique("Стар");
+      const other = unique("Нов");
+      const goneId = await createColleague(request, gone);
+      await createColleague(request, other);
+      const upload = (text: string) =>
+        request.post("/api/documents", {
+          multipart: {
+            file: { name: "spisak.txt", mimeType: "text/plain", buffer: Buffer.from(text) },
+            colleagueId: goneId,
+          },
+        });
+      expect((await upload("Стар списък.")).status()).toBe(201);
+      await expect.poll(() => statuses(request, goneId)).toEqual(["ready"]);
+      expect((await upload("Нов списък.")).status()).toBe(201);
+      const trashed = await request.post("/api/trash", { data: { moduleId: goneId } });
+      expect(trashed.status()).toBe(204);
+
+      for (const size of [phone, laptop]) {
+        await page.setViewportSize(size);
+        await page.goto("/");
+        const dock = page.getByTestId("chat-dock");
+        if (size === phone) {
+          await page.getByRole("button", { name: "Отвори чата" }).click();
+        }
+        await expect(dock.getByText("Зареждам разговора…")).toHaveCount(0);
+        if (size === phone) {
+          await Promise.all([
+            reloaded(page, "/api/chat"),
+            dock.getByRole("button", { name: "Нов разговор" }).click(),
+          ]);
+          await expect(dock.getByText("Зареждам разговора…")).toHaveCount(0);
+        }
+        await expect(dock.getByTestId("chat-message").last()).toContainText(
+          "На кой колега да дам „spisak.txt“?",
+        );
+        await expect(dock.getByRole("button", { name: other })).toBeVisible();
+        await expect(dock.getByRole("button", { name: gone })).toHaveCount(0);
+        await expectNoSidewaysScroll(page);
+        await page.screenshot({ path: `${SHOTS}/189-kolega-v-koshcheto-${size.width}.png` });
+      }
+
+      await page.getByTestId("chat-dock").getByRole("button", { name: other }).click();
+      await expect(
+        page.getByTestId("chat-dock").getByText("Получих „spisak.txt“", { exact: false }),
+      ).toBeVisible();
+    });
+  });
 
 for (const size of [phone, laptop]) {
   test(`чакащото предложение минава в новия разговор и се приема (#181, ${size.width} px)`, async ({
