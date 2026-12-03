@@ -192,6 +192,71 @@ export function createDocumentService(deps: DocumentDeps) {
     return message;
   }
 
+  /** Отговорът на един въпрос за документ. `null`: съобщението не е такъв отговор. */
+  async function answerOne(
+    ownerId: string,
+    text: string,
+    chat: string | null,
+  ): Promise<ChatMessage | null> {
+    const pending = await awaiting(ownerId, chat);
+    if (!pending) {
+      return null;
+    }
+    // Отговор е само избор от бутоните под последния въпрос.
+    const history = await listMessages(db, ownerId, chat);
+    const question = history.findLast((message) => message.role === "assistant");
+    if (!question?.choices?.includes(text)) {
+      return null;
+    }
+
+    if (pending.moduleId === null) {
+      const entry = (await listCatalogue(db, ownerId)).find((item) => item.name === text);
+      return entry ? give(pending, { id: entry.moduleId, name: entry.name }) : null;
+    }
+    const colleague = await colleagueOf(ownerId, pending.moduleId);
+    if (!colleague) {
+      return null;
+    }
+    if (text === t.documents.keepOld) {
+      await discard(pending);
+      return say(pending, t.documents.keptOld(pending.name), colleague);
+    }
+    if (text !== t.documents.replace) {
+      return null;
+    }
+    if (pending.replaces) {
+      await update(pending.replaces, { deletedAt: deps.now() });
+    }
+    const started = await update(pending.id, { status: "processing", replaces: null });
+    const message = await say(pending, t.documents.replaced(pending.name), colleague);
+    process(started, colleague);
+    return message;
+  }
+
+  /**
+   * Задава пак въпроса за последния документ в чата, който чака избор: при „Нов разговор“
+   * (#182) и след отговор за друг документ (#188). Без такъв документ връща `null`.
+   */
+  async function askAgain(ownerId: string, chat: string | null = null) {
+    const pending = await awaiting(ownerId, chat);
+    if (!pending) {
+      return null;
+    }
+    if (pending.moduleId !== null) {
+      const colleague = await colleagueOf(ownerId, pending.moduleId);
+      return colleague
+        ? say(pending, t.documents.sameName(pending.name), colleague, [
+            t.documents.replace,
+            t.documents.keepOld,
+          ])
+        : null;
+    }
+    const choices = (await listCatalogue(db, ownerId)).map((entry) => entry.name);
+    return choices.length > 0
+      ? say(pending, t.documents.whichColleague(pending.name, null), null, choices)
+      : null;
+  }
+
   /** Кой колега подхожда на документа по името му, според модела на KOLEGA. */
   async function suggest(name: string, catalogue: CatalogueEntry[]): Promise<string | null> {
     const names = catalogue.map((entry) => entry.name) as [string, ...string[]];
@@ -316,66 +381,18 @@ export function createDocumentService(deps: DocumentDeps) {
       ownerId: string,
       text: string,
       chat: string | null = null,
-    ): Promise<ChatMessage | null> {
-      const pending = await awaiting(ownerId, chat);
-      if (!pending) {
+    ): Promise<ChatMessage[] | null> {
+      const reply = await answerOne(ownerId, text, chat);
+      if (!reply) {
         return null;
       }
-      // Отговор е само избор от бутоните под последния въпрос.
-      const history = await listMessages(db, ownerId, chat);
-      const question = history.findLast((message) => message.role === "assistant");
-      if (!question?.choices?.includes(text)) {
-        return null;
-      }
-
-      if (pending.moduleId === null) {
-        const entry = (await listCatalogue(db, ownerId)).find((item) => item.name === text);
-        return entry ? give(pending, { id: entry.moduleId, name: entry.name }) : null;
-      }
-      const colleague = await colleagueOf(ownerId, pending.moduleId);
-      if (!colleague) {
-        return null;
-      }
-      if (text === t.documents.keepOld) {
-        await discard(pending);
-        return say(pending, t.documents.keptOld(pending.name), colleague);
-      }
-      if (text !== t.documents.replace) {
-        return null;
-      }
-      if (pending.replaces) {
-        await update(pending.replaces, { deletedAt: deps.now() });
-      }
-      const started = await update(pending.id, { status: "processing", replaces: null });
-      const message = await say(pending, t.documents.replaced(pending.name), colleague);
-      process(started, colleague);
-      return message;
+      // Ако и друг документ чака избор, въпросът за него идва веднага след отговора (#188).
+      // Докато този още чака „Замени“ или „Остави стария“, следващият не се пита.
+      const next = reply.choices ? null : await askAgain(ownerId, chat);
+      return next ? [reply, next] : [reply];
     },
 
-    /**
-     * „Нов разговор“ (#182): ако в чата документ още чака избор, въпросът се задава пак
-     * в новия разговор. Иначе бутоните остават в стария разговор и няма как да се отговори.
-     */
-    async askAgain(ownerId: string, chat: string | null = null): Promise<void> {
-      const pending = await awaiting(ownerId, chat);
-      if (!pending) {
-        return;
-      }
-      if (pending.moduleId !== null) {
-        const colleague = await colleagueOf(ownerId, pending.moduleId);
-        if (colleague) {
-          await say(pending, t.documents.sameName(pending.name), colleague, [
-            t.documents.replace,
-            t.documents.keepOld,
-          ]);
-        }
-        return;
-      }
-      const choices = (await listCatalogue(db, ownerId)).map((entry) => entry.name);
-      if (choices.length > 0) {
-        await say(pending, t.documents.whichColleague(pending.name, null), null, choices);
-      }
-    },
+    askAgain,
 
     /** Документите на колега и кошчето му. Документите от кошчето над 30 дни се трият тук. */
     async list(ownerId: string, moduleId: string): Promise<ColleagueDocumentsResponse | null> {

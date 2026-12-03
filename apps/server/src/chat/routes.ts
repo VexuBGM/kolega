@@ -28,7 +28,7 @@ export function chatRoutes(deps: TurnDeps & { documents?: DocumentService }) {
     c: Context,
     saved: ChatMessage | undefined,
     chat?: string,
-    answered?: ChatMessage | null,
+    answered?: ChatMessage[] | null,
   ) {
     c.header("content-type", "application/x-ndjson; charset=utf-8");
     c.header("cache-control", "no-cache");
@@ -44,8 +44,11 @@ export function chatRoutes(deps: TurnDeps & { documents?: DocumentService }) {
         await emit({ type: "user-message", message: saved });
       }
       if (answered) {
-        // Отговор на въпрос за документ: отговаря колегата без модел.
-        await emit({ type: "done", message: answered });
+        // Отговор на въпрос за документ: отговаря колегата без модел. След него може да
+        // има въпрос за следващия чакащ документ (#188).
+        for (const [index, message] of answered.entries()) {
+          await emit({ type: index === answered.length - 1 ? "done" : "message", message });
+        }
         return;
       }
       try {

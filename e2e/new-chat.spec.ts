@@ -187,10 +187,15 @@ for (const size of [phone, laptop]) {
   });
 }
 
-async function uploadTo(request: APIRequestContext, moduleId: string, text: string) {
+async function uploadTo(
+  request: APIRequestContext,
+  moduleId: string,
+  text: string,
+  name = "plan.txt",
+) {
   const response = await request.post("/api/documents", {
     multipart: {
-      file: { name: "plan.txt", mimeType: "text/plain", buffer: Buffer.from(text) },
+      file: { name, mimeType: "text/plain", buffer: Buffer.from(text) },
       chat: moduleId,
     },
   });
@@ -230,5 +235,38 @@ for (const size of [phone, laptop]) {
 
     await page.getByRole("button", { name: "Остави стария" }).click();
     await expect(page.getByText("Добре, оставям стария „plan.txt“.")).toBeVisible();
+  });
+}
+
+async function statuses(request: APIRequestContext, moduleId: string) {
+  const response = await request.get(`/api/documents?colleague=${moduleId}`);
+  return ((await response.json()) as { documents: { status: string }[] }).documents.map(
+    (document) => document.status,
+  );
+}
+
+for (const size of [phone, laptop]) {
+  test(`след отговор за един документ колегата пита веднага за следващия (#188, ${size.width} px)`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize(size);
+    const name = unique("Треньор");
+    const moduleId = await createColleague(request, name);
+    await uploadTo(request, moduleId, "Стар план.", "plan.txt");
+    await uploadTo(request, moduleId, "Стари бележки.", "belezhki.txt");
+    await expect.poll(() => statuses(request, moduleId)).toEqual(["ready", "ready"]);
+    await uploadTo(request, moduleId, "Нов план.", "plan.txt");
+    await uploadTo(request, moduleId, "Нови бележки.", "belezhki.txt");
+
+    await page.goto(`/kolegi/${encodeURIComponent(moduleId)}/chat`);
+    await expect(messages(page).last()).toContainText("„belezhki.txt“");
+    await page.getByRole("button", { name: "Остави стария" }).click();
+
+    await expect(page.getByText("Добре, оставям стария „belezhki.txt“.")).toBeVisible();
+    await expect(messages(page).last()).toContainText("Вече имам документ „plan.txt“.");
+    await expect(page.getByRole("button", { name: "Остави стария" })).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await page.screenshot({ path: `${SHOTS}/188-sledvasht-dokument-${size.width}.png` });
   });
 }
