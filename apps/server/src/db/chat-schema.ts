@@ -43,3 +43,21 @@ export const userSettings = pgTable(
   },
   (table) => [primaryKey({ columns: [table.ownerId, table.key] })],
 );
+
+/**
+ * Откъде започва текущият разговор във всеки чат (#180). Бутонът „Нов разговор“ записва
+ * последното съобщение дотогава: по-старите остават в базата, но не се показват и не
+ * отиват към модела. Липсващ ред значи, че чатът още не е започван наново.
+ */
+export const chatStarts = pgTable(
+  "chat_starts",
+  {
+    ownerId: text("owner_id").notNull(),
+    /** Модулът на колега с отделния му чат. Празен текст е главният чат. */
+    chat: text("chat").notNull(),
+    /** Последното съобщение от стария разговор. Показват се само по-новите. */
+    afterMessageId: integer("after_message_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.ownerId, table.chat] })],
+);

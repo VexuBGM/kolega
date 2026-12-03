@@ -16,6 +16,8 @@ export type ChatApi = {
   send(text: string, onEvent: OnEvent): Promise<void>;
   /** Иска нов отговор на последното съобщение, останало без отговор. */
   retry(onEvent: OnEvent): Promise<void>;
+  /** „Нов разговор“ (#180): чатът започва празен, а старите съобщения остават на сървъра. */
+  startNew(): Promise<void>;
 };
 
 /**
@@ -75,6 +77,12 @@ export function createChatApi(
     },
     async retry(onEvent) {
       await readEvents(await fetchImpl(`${base}/retry`, { method: "POST" }), onEvent);
+    },
+    async startNew() {
+      const response = await fetchImpl(`${base}/new`, { method: "POST" });
+      if (!response.ok) {
+        throw new Error(`Неочакван отговор от сървъра: ${response.status}`);
+      }
     },
   };
 }

@@ -24,6 +24,7 @@ export function watchLast(api: ChatApi, onLast: (last: ChatMessage | undefined) 
     },
     send: (text, onEvent) => api.send(text, relay(onEvent)),
     retry: (onEvent) => api.retry(relay(onEvent)),
+    startNew: () => api.startNew(),
   };
 }
 
@@ -52,5 +53,6 @@ export function followHandoff(
     load: () => api.load(),
     send: (text, onEvent) => follow((relay) => api.send(text, relay), onEvent),
     retry: (onEvent) => follow((relay) => api.retry(relay), onEvent),
+    startNew: () => api.startNew(),
   };
 }

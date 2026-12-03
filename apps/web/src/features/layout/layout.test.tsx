@@ -50,7 +50,12 @@ function replyingApi(history: ChatMessage[], events: ChatStreamEvent[]): ChatApi
       onEvent(event);
     }
   };
-  return { load: async () => history, send: (_text, onEvent) => play(onEvent), retry: play };
+  return {
+    load: async () => history,
+    send: (_text, onEvent) => play(onEvent),
+    retry: play,
+    startNew: async () => {},
+  };
 }
 
 describe("предаване от чата с KOLEGA (#72)", () => {
@@ -129,6 +134,7 @@ describe("Screen: панелът отпред, чатът закачен (#72)",
     load: async () => [...history, message("assistant", "Добре си, 18 км.", trainer)],
     send: async () => {},
     retry: async () => {},
+    startNew: async () => {},
   };
 
   function renderScreen() {
@@ -262,7 +268,12 @@ describe("Screen: панелът отпред, чатът закачен (#72)",
 });
 
 describe("Home: началният екран (#72)", () => {
-  const api: ChatApi = { load: async () => [], send: async () => {}, retry: async () => {} };
+  const api: ChatApi = {
+    load: async () => [],
+    send: async () => {},
+    retry: async () => {},
+    startNew: async () => {},
+  };
 
   it("има карта за всеки колега, която води към екрана му, и карта „Нов колега“", async () => {
     render(<Home api={api} loadColleagues={async () => modules} />);
@@ -294,7 +305,12 @@ describe("Home: началният екран (#72)", () => {
 
 describe("ColleagueScreen: обратно към KOLEGA (#72)", () => {
   it("иконката горе отваря менюто, а в него KOLEGA води към началото", async () => {
-    const api: ChatApi = { load: async () => [], send: async () => {}, retry: async () => {} };
+    const api: ChatApi = {
+      load: async () => [],
+      send: async () => {},
+      retry: async () => {},
+      startNew: async () => {},
+    };
     render(
       <ColleagueScreen
         moduleId="m-1"

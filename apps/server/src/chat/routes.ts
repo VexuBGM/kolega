@@ -3,12 +3,13 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
+import { pauseBuild } from "../builder/builder.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import type { DocumentService } from "../documents/service.ts";
 import { listCatalogue } from "../modules/store.ts";
 import { ToolCallError } from "./agent.ts";
 import { proposalRoutes } from "./proposal-routes.ts";
-import { addMessage, listMessages, openChat } from "./store.ts";
+import { addMessage, listMessages, openChat, startNewChat } from "./store.ts";
 import { runTurn, type TurnDeps } from "./turn.ts";
 
 const sendRequest = z.object({ text: z.string().trim().min(1) });
@@ -94,6 +95,14 @@ export function chatRoutes(deps: TurnDeps & { documents?: DocumentService }) {
   });
   app.post("/messages", (c) => send(c));
   app.post("/retry", (c) => retry(c));
+  /** „Нов разговор“ (#180). Строенето е само в главния чат: то става чернова. */
+  app.post("/new", async (c) => {
+    await deps.db.transaction(async (tx) => {
+      await startNewChat(tx, ownerId, null);
+      await pauseBuild(tx, ownerId);
+    });
+    return c.json({ messages: await listMessages(deps.db, ownerId) } satisfies ChatHistoryResponse);
+  });
 
   /**
    * Отделният чат на колега (#67): съобщенията са само негови, а записите и паметта
@@ -110,6 +119,15 @@ export function chatRoutes(deps: TurnDeps & { documents?: DocumentService }) {
   app.post("/kolegi/:moduleId/messages", async (c) => {
     const chat = await colleagueChat(c.req.param("moduleId"));
     return chat ? send(c, chat) : c.json({ error: "not-found" }, 404);
+  });
+  app.post("/kolegi/:moduleId/new", async (c) => {
+    const chat = await colleagueChat(c.req.param("moduleId"));
+    if (!chat) {
+      return c.json({ error: "not-found" }, 404);
+    }
+    await startNewChat(deps.db, ownerId, chat);
+    const messages = await listMessages(deps.db, ownerId, chat);
+    return c.json({ messages } satisfies ChatHistoryResponse);
   });
   app.post("/kolegi/:moduleId/retry", async (c) => {
     const chat = await colleagueChat(c.req.param("moduleId"));

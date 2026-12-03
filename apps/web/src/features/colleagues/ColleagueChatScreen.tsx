@@ -2,6 +2,7 @@ import type { ModuleDetails, ModuleSummary } from "@kolega/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Chat } from "@/features/chat/Chat";
+import { useNewChat } from "@/features/chat/NewChat";
 import { MenuShell } from "@/features/layout/Menu";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { t } from "@/i18n/bg";
@@ -32,6 +33,7 @@ export function ColleagueChatScreen(props: {
   const api = useMemo(() => props.api ?? colleagueChatApi(moduleId), [props.api, moduleId]);
   // Документ, прикачен тук, е на този колега, а съобщенията за него са в този чат.
   const documents = useMemo(() => createDocumentsApi(undefined, { chat: moduleId }), [moduleId]);
+  const newChat = useNewChat(api);
 
   useEffect(() => {
     let current = true;
@@ -61,8 +63,16 @@ export function ColleagueChatScreen(props: {
                 {t.colleagues.chatIntro(title)}
               </p>
             </div>
+            {newChat.button}
           </header>
-          <Chat api={api} title={t.colleagues.chatTitle(title)} documents={documents} />
+          {newChat.failure}
+          <Chat
+            key={newChat.chatKey}
+            api={api}
+            title={t.colleagues.chatTitle(title)}
+            documents={documents}
+            onBusyChange={newChat.onBusyChange}
+          />
         </main>
       )}
     </MenuShell>

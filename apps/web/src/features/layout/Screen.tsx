@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Chat } from "@/features/chat/Chat";
+import { useNewChat } from "@/features/chat/NewChat";
 import { colleaguePath } from "@/features/colleagues/ColleagueList";
 import { plainText } from "@/features/documents/MessageText";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
@@ -96,6 +97,8 @@ export function Screen(props: {
       ),
     [api, current, go],
   );
+
+  const newChat = useNewChat(linkedApi);
 
   useEffect(() => {
     if (!open) {
@@ -234,6 +237,7 @@ export function Screen(props: {
                     {colleague ? t.layout.chat : t.layout.kolegaRole}
                   </p>
                 </div>
+                {newChat.button}
                 <button
                   type="button"
                   aria-label={t.layout.closeChat}
@@ -243,7 +247,8 @@ export function Screen(props: {
                   ✕
                 </button>
               </div>
-              <Chat api={linkedApi} />
+              {newChat.failure}
+              <Chat key={newChat.chatKey} api={linkedApi} onBusyChange={newChat.onBusyChange} />
             </aside>
           </div>
         </>

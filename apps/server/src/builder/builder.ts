@@ -80,6 +80,17 @@ export async function openBuild(db: Db, ownerId: string): Promise<Build | undefi
   return row;
 }
 
+/**
+ * „Нов разговор“ (#180): строенето, което води строителят, става чернова. Не се губи:
+ * KOLEGA знае за него и може да го продължи от същия въпрос.
+ */
+export async function pauseBuild(db: Db, ownerId: string): Promise<void> {
+  await db
+    .update(builds)
+    .set({ state: "paused" })
+    .where(and(eq(builds.ownerId, ownerId), eq(builds.state, "open")));
+}
+
 async function saveBuild(db: Db, id: number, change: Partial<Build>) {
   await db.update(builds).set(change).where(eq(builds.id, id));
 }

@@ -61,6 +61,7 @@ describe("отделният чат на колегата", () => {
       load: async () => [own],
       send: async () => {},
       retry: async () => {},
+      startNew: async () => {},
     };
     render(<ColleagueChatScreen moduleId="m-1" load={async () => trainer} api={api} />);
 

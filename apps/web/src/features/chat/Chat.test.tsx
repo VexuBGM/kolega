@@ -49,6 +49,7 @@ function fakeApi(initial: ChatMessage[]) {
     load: async () => initial,
     send: (text, onEvent) => open("send", text)(onEvent),
     retry: (onEvent) => open("retry", undefined)(onEvent),
+    startNew: async () => {},
   };
 
   async function stream(index: number): Promise<Stream> {
@@ -294,6 +295,7 @@ describe("Chat", () => {
       load: () => Promise.reject(new Error("няма връзка")),
       send: async () => {},
       retry: async () => {},
+      startNew: async () => {},
     };
     render(<Chat api={api} />);
 
