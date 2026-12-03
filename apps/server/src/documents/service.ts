@@ -214,6 +214,15 @@ export function createDocumentService(deps: DocumentDeps) {
     if (at < 0 || userAfter.length > 1 || !question?.choices?.includes(text)) {
       return null;
     }
+    // Бутонът трябва да е на въпроса за този документ, не на друг (на строителя или на
+    // KOLEGA кой колега да поеме).
+    const asked =
+      pending.moduleId === null
+        ? [null, ...question.choices].map((name) => t.documents.whichColleague(pending.name, name))
+        : [t.documents.sameName(pending.name)];
+    if (!asked.includes(question.text)) {
+      return null;
+    }
 
     if (pending.moduleId === null) {
       const entry = (await listCatalogue(db, ownerId)).find((item) => item.name === text);

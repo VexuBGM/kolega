@@ -696,6 +696,28 @@ describe("документи на колега", () => {
     });
   });
 
+  it("бутон на друг въпрос не се взима за отговор за чакащия документ", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app, documents } = appWith();
+    await uploaded(app, "smetki.pdf", makeTextPdf(["Ток 80 лв."]), null);
+    await trashModule(database.db, { ownerId: LOCAL_OWNER, moduleId: coachId }, now);
+    const other = async (choices: string[], answer: string) => {
+      await database.db.insert(chatMessages).values([
+        { ownerId: LOCAL_OWNER, role: "user", text: "искам колега за четене" },
+        { ownerId: LOCAL_OWNER, role: "assistant", text: "Колко подробно?", choices },
+        { ownerId: LOCAL_OWNER, role: "user", text: answer },
+      ]);
+      return documents.answer(LOCAL_OWNER, answer);
+    };
+
+    // Строителят пита нещо свое, а KOLEGA пита кой колега да поеме.
+    expect(await other(["Кратко", "Подробно"], "Кратко")).toBeNull();
+    expect(await other(["Финанси", "Треньор"], "Финанси")).toBeNull();
+    expect(await other(["Финанси", "Треньор"], "Треньор")).toBeNull();
+    const [row] = await database.db.select().from(documentsTable);
+    expect(row?.status).toBe("awaiting");
+  });
+
   it("чакащ документ, а колеги вече няма: KOLEGA казва това и документът се маха", async () => {
     const { app } = appWith();
     await uploaded(app, "plan.pdf", makeTextPdf(["План."]), null);
