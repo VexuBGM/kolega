@@ -202,10 +202,13 @@ export function createDocumentService(deps: DocumentDeps) {
     if (!pending) {
       return null;
     }
-    // Отговор е само избор от бутоните под последния въпрос.
+    // Отговор е само избор от бутоните под последния въпрос, на който потребителят още не е
+    // отговорил. Съобщение като „готов“ може да дойде след въпроса и не пречи (#188).
     const history = await listMessages(db, ownerId, chat);
-    const question = history.findLast((message) => message.role === "assistant");
-    if (!question?.choices?.includes(text)) {
+    const at = history.findLastIndex((message) => message.role === "assistant" && message.choices);
+    const question = history[at];
+    const userAfter = history.slice(at + 1).filter((message) => message.role === "user");
+    if (at < 0 || userAfter.length > 1 || !question?.choices?.includes(text)) {
       return null;
     }
 

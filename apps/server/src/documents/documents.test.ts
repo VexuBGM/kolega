@@ -601,6 +601,29 @@ describe("документи на колега", () => {
     ]);
   });
 
+  it("съобщението „готов“ след въпроса за следващия документ не пречи на отговора", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app, documents } = appWith();
+    await uploaded(app, "smetki.pdf", makeTextPdf(["Ток 80 лв."]), null);
+    await uploaded(app, "trenirovki.pdf", makeTextPdf(["5 км."]), null);
+    await replies(app, "Треньор");
+    await documents.idle();
+    expect((await history(app)).at(-1)?.text).toBe(t.documents.ready("trenirovki.pdf"));
+
+    const second = await replies(app, "Финанси");
+
+    expect(second.map((event) => event.message.text)).toEqual([t.documents.received("smetki.pdf")]);
+  });
+
+  it("отговор на по-стар въпрос, след който потребителят е писал, не се приема", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app } = appWith({ colleague: ["Здрасти.", "Тук съм."] });
+    await uploaded(app, "smetki.pdf", makeTextPdf(["Ток 80 лв."]), null);
+    await send(app, "Треньор, здравей");
+
+    expect((await send(app, "Финанси")).text).not.toBe(t.documents.received("smetki.pdf"));
+  });
+
   it("докато документът още чака „Замени“ или „Остави стария“, не се пита за следващия", async () => {
     const { app, documents } = appWith();
     await readyPlan(app, documents);
