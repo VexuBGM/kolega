@@ -405,7 +405,7 @@ describe("предложения между колегите", () => {
 
   it("две чакащи предложения от едно съобщение минават заедно, с текст за повече от едно", async () => {
     const { app } = appWith([
-      { toolCalls: [PROPOSE.toolCalls[0], PROPOSE.toolCalls[0]] },
+      { toolCalls: [...PROPOSE.toolCalls, ...PROPOSE.toolCalls] },
       PROPOSED_TEXT,
     ]);
     await send(app, "планирай ми учене за изпита");
