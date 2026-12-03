@@ -26,7 +26,7 @@ async function trainer(page: Page): Promise<Module> {
 async function openTrainer(page: Page): Promise<Frame> {
   await page.goto("/");
   await page
-    .getByRole("main")
+    .getByRole("list", { name: "Колеги" })
     .getByRole("link", { name: /Треньор/ })
     .click();
   await expect(page).toHaveURL(`/kolegi/${(await trainer(page)).id}`);
@@ -69,8 +69,13 @@ async function expectNoTopChatButton(page: Page) {
   await expect(header.getByRole("link", { name: /Чат|Отвори чата с/ })).toHaveCount(0);
   await expect(header.getByRole("button", { name: /Чат|Отвори чата/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Отвори чата с/ })).toHaveCount(0);
-  await expect(page.locator('a[href$="/chat"]')).toHaveCount(0);
+  await expect(header.locator('a[href$="/chat"]')).toHaveCount(0);
 }
+
+const menu = (page: Page) => page.getByRole("complementary", { name: "Меню" });
+const openMenu = (page: Page) => page.getByRole("button", { name: "Отвори менюто" });
+const closeMenu = (page: Page) => page.getByRole("button", { name: "Затвори менюто" });
+const menuLink = (page: Page, name: string) => menu(page).getByRole("link", { name, exact: true });
 
 test.describe("390 px", () => {
   test.use({ viewport: phone });
@@ -139,9 +144,37 @@ test.describe("390 px", () => {
     await expectNoTopChatButton(page);
   });
 
-  test("от екрана на колегата до KOLEGA с едно докосване", async ({ page }) => {
+  test("менюто излиза отляво и води до KOLEGA и до отделния чат на колегата (#172)", async ({
+    page,
+  }, testInfo) => {
     await openTrainer(page);
-    await page.getByRole("link", { name: "Назад към KOLEGA" }).click();
+    await expect(menu(page)).toBeHidden();
+    await openMenu(page).click();
+    await expect(menu(page)).toBeVisible();
+    // Листът се плъзга отляво: чакаме да спре.
+    await expect.poll(async () => (await box(page, "menu")).x).toBe(0);
+    expect((await box(page, "menu")).width).toBeLessThan(phone.width);
+    await expect(menuLink(page, "Треньор")).toHaveAttribute("aria-current", "page");
+    await expectNoSidewaysScroll(page);
+    await page.screenshot({ path: testInfo.outputPath("menu-390.png") });
+
+    // Затваря се с иконката, с Escape и с докосване извън него.
+    await closeMenu(page).click();
+    await expect(menu(page)).toBeHidden();
+    await openMenu(page).click();
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toBeHidden();
+    await openMenu(page).click();
+    await page.getByTestId("menu-scrim").click({ position: { x: phone.width - 10, y: 400 } });
+    await expect(menu(page)).toBeHidden();
+
+    await openMenu(page).click();
+    await menuLink(page, "Чат с Треньор").click();
+    await expect(page).toHaveURL(/\/kolegi\/[^/]+\/chat$/);
+    await expect(page.getByRole("heading", { name: "Чат с Треньор" })).toBeVisible();
+
+    await openMenu(page).click();
+    await menuLink(page, "KOLEGA").click();
     await expect(page).toHaveURL("/");
     await expect(page.getByRole("heading", { level: 1, name: "Здравей" })).toBeVisible();
   });
@@ -174,6 +207,8 @@ test.describe("1280 px", () => {
 
   test("панелът е в средата, а чатът вдясно", async ({ page }) => {
     await openTrainer(page);
+    // Менюто започва затворено, за да има панелът цялата ширина (#172).
+    await expect(menu(page)).toBeHidden();
     const panel = await box(page, "panel-frame");
     const dock = await box(page, "chat-dock");
     expect(panel.x).toBe(0);
@@ -216,24 +251,47 @@ test.describe("1280 px", () => {
     await expectNoTopChatButton(page);
   });
 
-  test("от екрана на колегата до KOLEGA с едно докосване", async ({ page }) => {
+  test("менюто се отваря и затваря с иконката и помни избора (#172)", async ({
+    page,
+  }, testInfo) => {
     await openTrainer(page);
-    await expect(page.getByRole("link", { name: "Назад към KOLEGA" })).toBeHidden();
-    await page.getByRole("link", { name: "KOLEGA", exact: true }).click();
+    await expect(menu(page)).toBeHidden();
+    await expect(openMenu(page)).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("menu-1280-closed.png") });
+
+    await openMenu(page).click();
+    await expect(menu(page)).toBeVisible();
+    // Докато менюто е отворено, иконката за отваряне я няма.
+    await expect(openMenu(page)).toBeHidden();
+    const side = await box(page, "menu");
+    expect(side.x).toBe(0);
+    expect((await box(page, "panel-frame")).x).toBe(side.width);
+    await page.screenshot({ path: testInfo.outputPath("menu-1280.png") });
+
+    await page.reload();
+    await expect(page.getByTestId("panel-frame")).toBeVisible();
+    await expect(menu(page)).toBeVisible();
+
+    await menuLink(page, "Чат с Треньор").click();
+    await expect(page.getByRole("heading", { name: "Чат с Треньор" })).toBeVisible();
+    await expect(menuLink(page, "Чат с Треньор")).toHaveAttribute("aria-current", "page");
+    await menuLink(page, "KOLEGA").click();
     await expect(page).toHaveURL("/");
+
+    await closeMenu(page).click();
+    await expect(menu(page)).toBeHidden();
+    await page.reload();
+    await expect(menu(page)).toBeHidden();
   });
 
-  test("началният екран: карти в средата, чат с KOLEGA вдясно, лента с колегите горе", async ({
+  test("началният екран: карти в средата, чат с KOLEGA вдясно, колегите в менюто", async ({
     page,
   }) => {
     await page.goto("/");
-    const nav = page.getByRole("navigation", { name: "Колеги" });
-    await expect(nav.getByRole("link", { name: /Треньор/ })).toBeVisible();
-    await expect(page.getByRole("img", { name: "KOLEGA" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "KOLEGA", exact: true })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await openMenu(page).click();
+    await expect(menuLink(page, "Треньор")).toBeVisible();
+    await expect(menu(page).getByRole("img", { name: "KOLEGA" })).toBeVisible();
+    await expect(menuLink(page, "KOLEGA")).toHaveAttribute("aria-current", "page");
     const cards = page.getByRole("list", { name: "Колеги" });
     await expect(cards.getByRole("button", { name: /Нов колега/ })).toBeVisible();
     const dock = await box(page, "chat-dock");
@@ -242,9 +300,6 @@ test.describe("1280 px", () => {
 
     await cards.getByRole("link", { name: /Треньор/ }).click();
     await expect(page).toHaveURL(`/kolegi/${(await trainer(page)).id}`);
-    await expect(nav.getByRole("link", { name: /Треньор/ })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await expect(menuLink(page, "Треньор")).toHaveAttribute("aria-current", "page");
   });
 });

@@ -210,6 +210,8 @@ test("темата следва устройството, сменя се ръч
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
   await expect(body).toHaveCSS("background-color", light);
+  // Изборът на тема е долу в менюто (#172). Отвореното меню се помни.
+  await page.getByRole("button", { name: "Отвори менюто" }).click();
   await expect(toggle.getByRole("button", { name: "Системна" })).toHaveAttribute(
     "aria-pressed",
     "true",

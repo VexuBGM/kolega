@@ -62,10 +62,14 @@ describe("ColleagueList", () => {
         load={async () => [{ id: "m-1", name: "Треньор", description: "Следи тренировките ти." }]}
       />,
     );
-    const link = await screen.findByRole("link", { name: /Треньор/ });
+    const link = await screen.findByRole("link", { name: "Треньор" });
     expect(link.getAttribute("href")).toBe("/kolegi/m-1");
     expect(link.getAttribute("title")).toBe("Следи тренировките ти.");
     expect(screen.getByRole("navigation", { name: "Колеги" })).toBeDefined();
+    // Под колегата е отделният му чат (#172).
+    expect(screen.getByRole("link", { name: "Чат с Треньор" }).getAttribute("href")).toBe(
+      "/kolegi/m-1/chat",
+    );
   });
 
   it("без колеги не показва нищо", async () => {

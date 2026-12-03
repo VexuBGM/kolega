@@ -4,11 +4,11 @@ import { Avatar } from "@/components/ui/avatar";
 import { Logo } from "@/components/ui/logo";
 import { colleaguePath } from "@/features/colleagues/ColleagueList";
 import { HealthStatus } from "@/features/health/HealthStatus";
-import { Screen, SettingsLink } from "@/features/layout/Screen";
-import { ThemeToggle } from "@/features/theme/ThemeToggle";
+import { Screen } from "@/features/layout/Screen";
 import { t } from "@/i18n/bg";
 import type { ChatApi } from "@/lib/chat-api";
 import { fetchModules } from "@/lib/modules-api";
+import { cn } from "@/lib/utils";
 
 /** Началният екран: карта за всеки колега и чат с KOLEGA там, където е чатът при колегите. */
 export function Home(props: { api?: ChatApi; loadColleagues?: () => Promise<ModuleSummary[]> }) {
@@ -28,14 +28,13 @@ export function Home(props: { api?: ChatApi; loadColleagues?: () => Promise<Modu
 
   return (
     <Screen api={props.api} loadColleagues={loadColleagues}>
-      {({ openChat }) => (
+      {({ openChat, menu }) => (
         <>
-          <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2 lg:hidden">
+          <header
+            className={cn("flex items-center gap-3 border-b px-4 py-2", menu.docked && "lg:hidden")}
+          >
+            {menu.button}
             <Logo />
-            <div className="flex items-center gap-2">
-              <SettingsLink />
-              <ThemeToggle />
-            </div>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto">
             <div className="mx-auto flex max-w-3xl flex-col gap-6 p-4 lg:p-8">

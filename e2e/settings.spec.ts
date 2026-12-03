@@ -57,7 +57,7 @@ async function colleagueNames(request: APIRequestContext): Promise<string[]> {
 }
 
 const colleagueLink = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Колеги" }).getByRole("link", { name });
+  page.getByRole("navigation", { name: "Колеги" }).getByRole("link", { name, exact: true });
 
 test("изтривам колега с потвърждение и го връщам от кошчето с данните му", async ({
   page,
@@ -73,6 +73,8 @@ test("изтривам колега с потвърждение и го връщ
 
   await test.step("изтривам го от настройките след потвърждение", async () => {
     await page.goto("/");
+    // Колегите и настройките са в менюто (#172). Отвореното меню се помни.
+    await page.getByRole("button", { name: "Отвори менюто" }).click();
     await expect(colleagueLink(page, name)).toBeVisible();
     await page.getByRole("link", { name: "Настройки" }).click();
 
@@ -113,8 +115,11 @@ test("отварям чата на колегата по адреса му: съ
   const moduleId = await createColleague(request, name);
   const text = `Само за теб ${randomUUID().slice(0, 8)}`;
 
-  // Горният бутон към този чат е махнат (#149); входът към него е #161.
-  await page.goto(`/kolegi/${encodeURIComponent(moduleId)}/chat`);
+  // Входът към отделния чат е в менюто, под името на колегата (#172).
+  await page.goto("/");
+  await page.getByRole("button", { name: "Отвори менюто" }).click();
+  await colleagueLink(page, `Чат с ${name}`).click();
+  await expect(page).toHaveURL(`/kolegi/${encodeURIComponent(moduleId)}/chat`);
   await expect(page.getByRole("heading", { name: `Чат с ${name}` })).toBeVisible();
 
   await page.getByRole("textbox", { name: "Съобщение" }).fill(text);
