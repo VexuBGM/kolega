@@ -469,6 +469,73 @@ describe("документи на колега", () => {
     expect((await listOf(app, coachId)).documents).toEqual([]);
   });
 
+  async function newChat(app: App, path = "/api/chat") {
+    const response = await app.request(`${path}/new`, { method: "POST" });
+    expect(response.status).toBe(200);
+    return ((await response.json()) as ChatHistoryResponse).messages;
+  }
+
+  it("след „Нов разговор“ KOLEGA пита пак на кой колега да даде документа, и изборът минава (#182)", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app, documents } = appWith();
+    await uploaded(app, "smetki.pdf", makeTextPdf(["Ток 80 лв."]), null);
+
+    const fresh = await newChat(app);
+
+    expect(fresh).toEqual([
+      expect.objectContaining({
+        role: "assistant",
+        colleague: null,
+        text: t.documents.whichColleague("smetki.pdf", null),
+        choices: ["Треньор", "Финанси"],
+      }),
+    ]);
+    const reply = await send(app, "Финанси");
+    expect(reply.text).toBe(t.documents.received("smetki.pdf"));
+    await documents.idle();
+    const financesId = reply.colleague?.id as string;
+    expect((await listOf(app, financesId)).documents.map((document) => document.status)).toEqual([
+      "ready",
+    ]);
+  });
+
+  it("след „Нов разговор“ колегата пита пак дали новият файл заменя стария", async () => {
+    const { app, documents } = appWith();
+    const oldId = await readyPlan(app, documents);
+    await uploaded(app, "plan.pdf", makeTextPdf(["Нов план."]), coachId);
+
+    const fresh = await newChat(app);
+
+    expect(fresh).toEqual([
+      expect.objectContaining({
+        colleague: { id: coachId, name: "Треньор" },
+        text: t.documents.sameName("plan.pdf"),
+        choices: [t.documents.replace, t.documents.keepOld],
+      }),
+    ]);
+    expect((await send(app, t.documents.keepOld)).text).toBe(t.documents.keptOld("plan.pdf"));
+    expect((await listOf(app, coachId)).documents.map((document) => document.id)).toEqual([oldId]);
+  });
+
+  it("въпросът за документ от отделния чат на колега се задава пак само там", async () => {
+    const { app, documents } = appWith();
+    await readyPlan(app, documents);
+    const form = new FormData();
+    form.append("file", new File([makeTextPdf(["Нов план."])], "plan.pdf"));
+    form.append("chat", coachId);
+    expect((await app.request("/api/documents", { method: "POST", body: form })).status).toBe(201);
+
+    expect(await newChat(app)).toEqual([]);
+    const fresh = await newChat(app, `/api/chat/kolegi/${coachId}`);
+    expect(fresh.map((message) => message.text)).toEqual([t.documents.sameName("plan.pdf")]);
+  });
+
+  it("без чакащ документ новият разговор е празен", async () => {
+    const { app, documents } = appWith();
+    await readyPlan(app, documents);
+    expect(await newChat(app)).toEqual([]);
+  });
+
   it("обикновено съобщение не се взима за отговор на въпрос за документ", async () => {
     const { app } = appWith({ colleague: ["Здрасти."] });
     await uploaded(app, "plan.pdf", makeTextPdf(PLAN_PAGES), null);

@@ -103,6 +103,8 @@ export function chatRoutes(deps: TurnDeps & { documents?: DocumentService }) {
       await pauseBuild(tx, ownerId);
       await carryPendingProposals(tx, ownerId, null);
     });
+    // Въпросът за чакащ документ е последен, за да се приеме отговорът на него (#182).
+    await deps.documents?.askAgain(ownerId, null);
     return c.json({ messages: await listMessages(deps.db, ownerId) } satisfies ChatHistoryResponse);
   });
 
@@ -131,6 +133,7 @@ export function chatRoutes(deps: TurnDeps & { documents?: DocumentService }) {
       await startNewChat(tx, ownerId, chat);
       await carryPendingProposals(tx, ownerId, chat);
     });
+    await deps.documents?.askAgain(ownerId, chat);
     const messages = await listMessages(deps.db, ownerId, chat);
     return c.json({ messages } satisfies ChatHistoryResponse);
   });

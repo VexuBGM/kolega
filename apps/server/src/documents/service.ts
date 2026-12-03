@@ -102,6 +102,24 @@ export function createDocumentService(deps: DocumentDeps) {
     return row as Row;
   }
 
+  /** Последният документ в чата, който чака избор от потребителя. */
+  async function awaiting(ownerId: string, chat: string | null): Promise<Row | undefined> {
+    const [row] = await db
+      .select()
+      .from(documents)
+      .where(
+        and(
+          eq(documents.ownerId, ownerId),
+          eq(documents.status, "awaiting"),
+          isNull(documents.deletedAt),
+          chat === null ? isNull(documents.chat) : eq(documents.chat, chat),
+        ),
+      )
+      .orderBy(desc(documents.createdAt))
+      .limit(1);
+    return row;
+  }
+
   /** Маха документ, който не е станал на никого: ред и файл. */
   async function discard(row: Row) {
     await db.delete(documents).where(eq(documents.id, row.id));
@@ -299,19 +317,7 @@ export function createDocumentService(deps: DocumentDeps) {
       text: string,
       chat: string | null = null,
     ): Promise<ChatMessage | null> {
-      const [pending] = await db
-        .select()
-        .from(documents)
-        .where(
-          and(
-            eq(documents.ownerId, ownerId),
-            eq(documents.status, "awaiting"),
-            isNull(documents.deletedAt),
-            chat === null ? isNull(documents.chat) : eq(documents.chat, chat),
-          ),
-        )
-        .orderBy(desc(documents.createdAt))
-        .limit(1);
+      const pending = await awaiting(ownerId, chat);
       if (!pending) {
         return null;
       }
@@ -344,6 +350,31 @@ export function createDocumentService(deps: DocumentDeps) {
       const message = await say(pending, t.documents.replaced(pending.name), colleague);
       process(started, colleague);
       return message;
+    },
+
+    /**
+     * „Нов разговор“ (#182): ако в чата документ още чака избор, въпросът се задава пак
+     * в новия разговор. Иначе бутоните остават в стария разговор и няма как да се отговори.
+     */
+    async askAgain(ownerId: string, chat: string | null = null): Promise<void> {
+      const pending = await awaiting(ownerId, chat);
+      if (!pending) {
+        return;
+      }
+      if (pending.moduleId !== null) {
+        const colleague = await colleagueOf(ownerId, pending.moduleId);
+        if (colleague) {
+          await say(pending, t.documents.sameName(pending.name), colleague, [
+            t.documents.replace,
+            t.documents.keepOld,
+          ]);
+        }
+        return;
+      }
+      const choices = (await listCatalogue(db, ownerId)).map((entry) => entry.name);
+      if (choices.length > 0) {
+        await say(pending, t.documents.whichColleague(pending.name, null), null, choices);
+      }
     },
 
     /** Документите на колега и кошчето му. Документите от кошчето над 30 дни се трият тук. */
