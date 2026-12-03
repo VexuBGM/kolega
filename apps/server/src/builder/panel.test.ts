@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
-import { builds, moduleVersions } from "../db/schema.ts";
+import { builds, moduleVersions, type SpecDraft } from "../db/schema.ts";
 import { t } from "../i18n/bg.ts";
 import { addFact } from "../memory/store.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
@@ -20,12 +20,12 @@ import { renderModuleSpec } from "../modules/spec.ts";
 import { listCatalogue } from "../modules/store.ts";
 import { buildPanel, type PanelBuilder } from "../panel/build.ts";
 import { panelCatalog } from "../panel/catalog.ts";
-import { BUILD_TOOL, FINISH_TOOL, UPDATE_TOOL } from "./names.ts";
+import { BUILD_TOOL, FINISH_TOOL, PANEL_TOOL, RESUME_TOOL, UPDATE_TOOL } from "./names.ts";
 import { MAX_PANEL_ATTEMPTS } from "./panel.ts";
 
 /**
- * Строителят пише кода на панела (#63): от одобреното резюме до преглед с примерни
- * данни и включен колега с този панел.
+ * Строителят пише кода на панела (#63): резюмето идва заедно с преглед с примерни
+ * данни, а след „Да“ колегата е включен с този панел.
  */
 
 const TODAY = new Date(2026, 11, 1, 18, 30);
@@ -88,7 +88,12 @@ describe("строителят пише кода на панела", () => {
     await database.close();
   });
 
-  function appWith(codegen: FakeReply[], build: PanelBuilder = fakeBuild) {
+  function appWith(
+    codegen: FakeReply[],
+    build: PanelBuilder = fakeBuild,
+    kolegaAfter: FakeReply[] = [],
+    builderAfter: FakeReply[] = [],
+  ) {
     const calls = {
       kolega: [] as FakeCall[],
       builder: [] as FakeCall[],
@@ -99,8 +104,9 @@ describe("строителят пише кода на панела", () => {
         "Добре съм, благодаря!",
         "Да ти направя ли колега „Финанси“?",
         call(BUILD_TOOL, { request: REQUEST, name: "Финанси" }),
+        ...kolegaAfter,
       ],
-      builder: [call(UPDATE_TOOL, FINANCES), call(FINISH_TOOL)],
+      builder: [call(UPDATE_TOOL, FINANCES), call(FINISH_TOOL), ...builderAfter],
       codegen,
     };
     const provider = (role: keyof typeof calls) =>
@@ -141,16 +147,18 @@ describe("строителят пише кода на панела", () => {
     return { message: last.message, events };
   }
 
-  /** Стига до резюмето с бутоните „Изглежда добре“ и „Поправи“. */
-  async function untilSummary(app: App): Promise<ChatMessage> {
+  const READY = [t.builder.accept, t.builder.fix, t.builder.change.cancel];
+
+  /** Стига до резюмето: панелът се строи веднага и прегледът идва в същото съобщение. */
+  async function untilPreview(
+    app: App,
+  ): Promise<{ message: ChatMessage; events: ChatStreamEvent[] }> {
     await addFact(database.db, { ownerId: LOCAL_OWNER, moduleId: null }, FACT);
     await app.request("/api/chat");
     await send(app, OLD_CHAT);
     await send(app, "искам колега за разходите ми");
     await send(app, "да");
-    const { message } = await send(app, "Ти реши");
-    expect(message.choices).toEqual([t.builder.accept, t.builder.fix]);
-    return message;
+    return send(app, "Ти реши");
   }
 
   const seen = (entry: FakeCall | undefined) => JSON.stringify(entry?.options.prompt ?? null);
@@ -164,11 +172,24 @@ describe("строителят пише кода на панела", () => {
     return (await response.json()) as PanelToolResponse;
   }
 
-  it("след резюмето: „строя панела“, преглед с примерни данни и след „Изглежда добре“ колегата е в каталога с панела", async () => {
-    const { app } = appWith([fenced(GOOD)]);
-    await untilSummary(app);
+  it("продължена чернова с показан панел: съобщението пак носи прегледа", async () => {
+    const { app } = appWith([fenced(GOOD)], fakeBuild, [call(RESUME_TOOL)]);
+    const { message: preview } = await untilPreview(app);
+    expect(preview.panelPreview).toBeDefined();
+    // „Нов разговор“ оставя строенето като чернова.
+    await database.db.update(builds).set({ state: "paused" });
 
-    const { message: preview, events } = await send(app, t.builder.accept);
+    const { message: resumed } = await send(app, "Хайде да довършим колегата за разходите");
+    expect(resumed.text).toBe(preview.text);
+    expect(resumed.choices).toEqual(READY);
+    expect(resumed.buildId).toBe(preview.buildId);
+    expect(resumed.panelPreview).toBe(preview.panelPreview);
+  });
+
+  it("резюмето идва с прегледа: „строя панела“, преглед с примерни данни и след едно „Да“ колегата е в каталога с панела", async () => {
+    const { app } = appWith([fenced(GOOD)]);
+
+    const { message: preview, events } = await untilPreview(app);
     const building = events.findIndex(
       (event) => event.type === "text-delta" && event.text === t.builder.buildingPanel,
     );
@@ -178,8 +199,10 @@ describe("строителят пише кода на панела", () => {
       colleague: { id: "builder", name: t.builder.name },
     });
     expect(preview.colleague?.name).toBe(t.builder.name);
-    expect(preview.text).toBe(t.builder.panelReady);
-    expect(preview.choices).toEqual([t.builder.accept, t.builder.fix]);
+    // Едно съобщение: резюмето с думи, после прегледът с бутоните.
+    expect(preview.text).toContain("Ето го колегата „Финанси“");
+    expect(preview.text.endsWith(t.builder.panelReady)).toBe(true);
+    expect(preview.choices).toEqual(READY);
     expect(preview.panelPreview).toMatch(/^[0-9a-f]{64}$/);
     // Прегледът е и в записания разговор, не само в потока.
     const saved = (await (await app.request("/api/chat")).json()) as ChatHistoryResponse;
@@ -236,19 +259,49 @@ describe("строителят пише кода на панела", () => {
     expect(((await real.json()) as { result: PanelListResult }).result.count).toBe(0);
   });
 
+  it("строителят отговаря с думи, докато прегледът чака: бутоните остават и „Да“ включва колегата", async () => {
+    const { app } = appWith([fenced(GOOD)], fakeBuild, [], ["Числото е сборът на всички разходи."]);
+    await untilPreview(app);
+
+    const { message: answer } = await send(app, "какво показва числото?");
+    expect(answer.text).toBe("Числото е сборът на всички разходи.");
+    expect(answer.choices).toEqual(READY);
+
+    const { message: done } = await send(app, t.builder.accept);
+    expect(done.text).toBe(t.builder.done("Финанси", FINANCES.description));
+    expect(await listCatalogue(database.db, LOCAL_OWNER)).toHaveLength(1);
+  });
+
+  it("„Откажи“ при прегледа на нов колега: строенето спира и нищо не е включено", async () => {
+    const { app } = appWith([fenced(GOOD)]);
+    await untilPreview(app);
+
+    const { message } = await send(app, t.builder.change.cancel);
+
+    expect(message.text).toBe(t.builder.cancelled);
+    expect(message.colleague ?? null).toBeNull();
+    expect(await listCatalogue(database.db, LOCAL_OWNER)).toEqual([]);
+    const [build] = await database.db.select().from(builds);
+    expect(build?.state).toBe("cancelled");
+  });
+
   it("„Поправи“ с думи води до нов преглед, а нищо не е включено дотогава", async () => {
-    const { app, calls } = appWith([fenced(GOOD), fenced(SECOND)]);
-    await untilSummary(app);
-    const first = (await send(app, t.builder.accept)).message;
+    const wish = "числото да се казва „Похарчено“";
+    const { app, calls } = appWith(
+      [fenced(GOOD), fenced(SECOND)],
+      fakeBuild,
+      [],
+      [call(PANEL_TOOL, { wish })],
+    );
+    const first = (await untilPreview(app)).message;
 
     const back = (await send(app, t.builder.fix)).message;
     expect(back.text).toBe(t.builder.whatToFix);
     expect(await listCatalogue(database.db, LOCAL_OWNER)).toEqual([]);
 
-    const wish = "числото да се казва „Похарчено“";
     const again = (await send(app, wish)).message;
     expect(again.text).toBe(t.builder.panelReady);
-    expect(again.choices).toEqual([t.builder.accept, t.builder.fix]);
+    expect(again.choices).toEqual(READY);
     expect(again.panelPreview).toBeDefined();
     expect(again.panelPreview).not.toBe(first.panelPreview);
     // Пишещият кода получава предишния код и желанието на потребителя.
@@ -261,15 +314,13 @@ describe("строителят пише кода на панела", () => {
 
   it("код с грешка в типовете не стига до потребителя: грешката се връща на модела и вторият опит минава", async () => {
     const { app, calls } = appWith([fenced(BROKEN), fenced(GOOD)], buildPanel);
-    await untilSummary(app);
-
-    const { message, events } = await send(app, t.builder.accept);
+    const { message, events } = await untilPreview(app);
 
     expect(calls.codegen).toHaveLength(2);
     // Истинската проверка на типовете: грешката от tsc стига до модела във втория опит.
     expect(seen(calls.codegen[1])).toContain("TS2322");
     expect(seen(calls.codegen[1])).toContain("label={42}");
-    expect(message.text).toBe(t.builder.panelReady);
+    expect(message.text.endsWith(t.builder.panelReady)).toBe(true);
     expect(message.panelPreview).toBeDefined();
     // Потребителят не вижда нищо от първия опит.
     expect(JSON.stringify(events)).not.toContain("TS2322");
@@ -280,13 +331,17 @@ describe("строителят пише кода на панела", () => {
 
   it("след 3 неуспешни опита: разбираемо съобщение, колегата се включва без панел, а черновата остава", async () => {
     const { app, calls } = appWith(Array(MAX_PANEL_ATTEMPTS).fill(fenced(BROKEN)));
-    await untilSummary(app);
-
-    const { message, events } = await send(app, t.builder.accept);
+    const { message, events } = await untilPreview(app);
 
     expect(calls.codegen).toHaveLength(3);
-    expect(message.text).toBe(t.builder.panelGaveUp);
-    expect(message.choices).toEqual([t.builder.withoutPanel, t.builder.fix]);
+    // Резюмето остава и без панел: потребителят знае какво включва.
+    expect(message.text).toContain("Ето го колегата „Финанси“");
+    expect(message.text.endsWith(t.builder.panelGaveUp)).toBe(true);
+    expect(message.choices).toEqual([
+      t.builder.withoutPanel,
+      t.builder.fix,
+      t.builder.change.cancel,
+    ]);
     expect(message.panelPreview).toBeUndefined();
     expect(JSON.stringify(events)).not.toContain("TS2322");
     expect((await app.request(`/api/builds/${message.buildId}/panel`)).status).toBe(404);
@@ -306,11 +361,8 @@ describe("строителят пише кода на панела", () => {
 
   it("в контекста за генериране има само спецификацията и описанието на каталога", async () => {
     const { app, calls } = appWith([fenced(GOOD)]);
-    await untilSummary(app);
+    await untilPreview(app);
 
-    await send(app, t.builder.accept);
-
-    const [build] = await database.db.select().from(builds);
     const prompt = calls.codegen[0]?.options.prompt;
     expect(prompt).toEqual([
       { role: "system", content: t.builder.codegen.instructions },
@@ -320,7 +372,7 @@ describe("строителят пише кода на панела", () => {
           {
             type: "text",
             text: t.builder.codegen.request(
-              renderModuleSpec(build?.spec ?? {}),
+              renderModuleSpec(FINANCES as SpecDraft),
               await panelCatalog(),
             ),
           },

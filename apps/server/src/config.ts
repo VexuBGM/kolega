@@ -25,6 +25,8 @@ export type Config = {
   extractor: "docling" | "fake";
   /** Embedding моделът за търсенето в големите документи (#70). */
   embeddings: EmbeddingsConfig;
+  /** `KOLEGA_DEBUG=1`: адресът `/api/debug/chat` и следата на агентите. Само за разработка. */
+  debug: boolean;
 };
 
 /** Без `DATABASE_URL` приложението ползва вградена база в папка `.data`, за да тръгва без Docker. */
@@ -54,5 +56,6 @@ export function loadConfig(env: Env): Config {
     doclingUrl: env.KOLEGA_DOCLING_URL || undefined,
     extractor: env.KOLEGA_EXTRACTOR === "fake" ? "fake" : "docling",
     embeddings: embeddingsConfigFromEnv(env),
+    debug: env.KOLEGA_DEBUG === "1",
   };
 }

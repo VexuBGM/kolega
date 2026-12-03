@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatStreamEvent } from "@kolega/shared";
+import { BUILDER_ID, type ChatMessage, type ChatStreamEvent } from "@kolega/shared";
 import type { ChatApi } from "@/lib/chat-api";
 
 type OnEvent = (event: ChatStreamEvent) => void;
@@ -45,7 +45,8 @@ export function followHandoff(
       }
       onEvent(event);
     });
-    if (answeredBy !== undefined && answeredBy !== current) {
+    // Строителят няма свой екран. Докато той отговаря, оставаме където сме.
+    if (answeredBy !== undefined && answeredBy !== current && answeredBy !== BUILDER_ID) {
       go(answeredBy);
     }
   }

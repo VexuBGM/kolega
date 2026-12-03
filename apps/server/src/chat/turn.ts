@@ -174,6 +174,7 @@ export async function runTurn(
     let announced = false;
     const reply = await runAgent({
       model: models.modelFor(role),
+      label: writer?.name ?? role,
       instructions: agent.instructions,
       messages: toModelMessages(history, writer),
       tools: agent.tools,

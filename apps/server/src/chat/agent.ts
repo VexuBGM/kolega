@@ -1,5 +1,6 @@
 import { jsonSchema, type ModelMessage, type SystemModelMessage, streamText, tool } from "ai";
 import { z } from "zod";
+import { type Trace, traceAgent } from "../debug/trace.ts";
 import type { Model } from "../models/layer.ts";
 
 /**
@@ -90,6 +91,8 @@ export async function runAgent(options: {
   tools?: Record<string, AgentTool>;
   maxSteps?: number;
   onTextDelta?: (text: string) => void;
+  /** Кой агент е това, за следата при дебъг (`KOLEGA_DEBUG=1`). */
+  label?: string;
 }): Promise<AgentResult> {
   const tools = options.tools ?? {};
   const maxSteps = options.maxSteps ?? DEFAULT_MAX_STEPS;
@@ -106,6 +109,12 @@ export async function runAgent(options: {
   );
 
   const messages = [...options.messages];
+  // Следата сочи същия списък: вижда и стъпките с tools, които се добавят по-долу.
+  const trace: Trace | undefined = traceAgent({
+    label: options.label ?? "agent",
+    instructions: options.instructions,
+    messages,
+  });
   const usage: AgentUsage = { inputTokens: 0, outputTokens: 0 };
   let text = "";
   let final: AgentResult["final"];
@@ -192,6 +201,9 @@ export async function runAgent(options: {
     usage.inputTokens += stepUsage.inputTokens ?? 0;
     usage.outputTokens += stepUsage.outputTokens ?? 0;
     text += stepText;
+    if (trace) {
+      trace.steps.push({ text: stepText, calls: said, results: answered });
+    }
 
     if (final) {
       return { text, steps: step, usage, final };

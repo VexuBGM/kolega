@@ -5,7 +5,7 @@ export type NumberCardProps = {
   /** Числото. Липсващо (`null` или `undefined`) се показва като „–“. */
   value: number | string | null | undefined;
   unit?: string;
-  /** Кратка бележка под числото, например „+1,5 км спрямо предните“. */
+  /** Кратка бележка под числото, например „с 12 повече от миналата седмица“. */
   note?: string;
   /** `data-testid` на самото число. */
   testId?: string;

@@ -1,7 +1,7 @@
 import { formatNumber } from "./format.ts";
 
 export type ProgressProps = {
-  /** Какво се гони, например „10 км без спиране до 20 декември“. */
+  /** Какво се гони, например „12 прочетени книги до края на годината“. */
   label: string;
   /** Докъде е стигнато. Липсващо е 0. */
   value: number | null | undefined;

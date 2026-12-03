@@ -17,9 +17,11 @@ import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fak
 import { createModelLayer } from "../models/layer.ts";
 import { parseModuleSpec } from "../modules/spec.ts";
 import { currentSpec, loadModuleSpec, sampleSpecMarkdown } from "../modules/store.ts";
+import { addVersion } from "../modules/versions.ts";
 import type { PanelBuilder } from "../panel/build.ts";
+import { openBuild } from "./builder.ts";
 import { CHANGE_TOOL, REVERT_TOOL } from "./change.ts";
-import { FINISH_TOOL, UPDATE_TOOL } from "./names.ts";
+import { FINISH_TOOL, PANEL_TOOL, UPDATE_TOOL } from "./names.ts";
 
 /**
  * Промяна и отмяна на готов колега (#64): през строителя с разликата, нова версия
@@ -181,12 +183,12 @@ describe("промяна и отмяна на готов колега", () => {
     const question = await send(app, "Треньор, добави проследяване на водата");
     expect(question.colleague?.name).toBe(t.builder.name);
     expect(question.text).toBe(QUESTION);
+    // Панелът се строи веднага: разликата и прегледът са едно съобщение.
     const diff = await send(app, "2 литра");
-    const preview = await send(app, t.builder.accept);
     // Докато се гледат разликата и прегледът, колегата е още на старата версия.
     expect((await versions(app)).map((version) => version.version)).toEqual([1]);
     const done = await send(app, t.builder.accept);
-    return { question, diff, preview, done };
+    return { question, diff, done };
   }
 
   const waterAnswers = () => ({
@@ -199,10 +201,10 @@ describe("промяна и отмяна на готов колега", () => {
     codegen: [fenced(WATER_PANEL)],
   });
 
-  it("„добави проследяване на водата“: само разликата, нов панел, вода се записва, старите тренировки са на място", async () => {
+  it("„добави проследяване на водата“: разликата с прегледа на новия панел, едно „Да“, вода се записва, старите тренировки са на място", async () => {
     await addTrainings(3, false);
     const { app, calls } = appWith(waterAnswers());
-    const { diff, preview, done } = await addWater(app);
+    const { diff, done } = await addWater(app);
 
     // Строителят е получил промяната и текущата спецификация, а не нов колега.
     expect(JSON.stringify(calls.builder[0]?.options.prompt)).toContain(
@@ -217,8 +219,8 @@ describe("промяна и отмяна на готов колега", () => {
 
     // Новият панел тръгва от кода на текущия със заявката.
     expect(JSON.stringify(calls.codegen[0]?.options.prompt)).toContain("<List type=");
-    expect(preview.text).toBe(t.builder.panelReady);
-    expect(preview.panelPreview).toMatch(/^[0-9a-f]{64}$/);
+    expect(diff.text.endsWith(t.builder.change.panelReady)).toBe(true);
+    expect(diff.panelPreview).toMatch(/^[0-9a-f]{64}$/);
 
     expect(done.text).toBe(t.builder.change.done("Треньор"));
     expect(done.colleague?.id).toBe(moduleId);
@@ -235,6 +237,64 @@ describe("промяна и отмяна на готов колега", () => {
     expect(added).toHaveProperty("result");
     expect(await count(app, "вода")).toBe(1);
     expect(await count(app, "тренировка")).toBe(3);
+  });
+
+  it("чернова за промяна остарява, щом колегата получи нова версия: изхвърля се и не връща старото", async () => {
+    const { app } = appWith(waterAnswers());
+    await app.request("/api/chat");
+    await send(app, "Треньор, добави проследяване на водата");
+    const draft = await openBuild(database.db, LOCAL_OWNER);
+    expect(draft?.baseVersion).toBe(1);
+
+    // Докато черновата чака, колегата е променен по друг път.
+    await addVersion(database.db, scope(), {
+      markdown: TRAINER,
+      panelSource: NO_PULSE_PANEL,
+      parent: 1,
+      summary: "Друга промяна",
+    });
+
+    expect(await openBuild(database.db, LOCAL_OWNER)).toBeUndefined();
+    const [row] = await database.db.select().from(builds);
+    expect(row?.state).toBe("cancelled");
+  });
+
+  it("желание за панела при прегледа: разликата казва какъв е новият панел, а панелът се пренаписва веднага, без ново резюме", async () => {
+    const WISH = "Числата да са кратко, например 2 × 5, без думи.";
+    const { app, calls } = appWith({
+      colleague: [ADD_WATER],
+      builder: [
+        QUESTION,
+        call(UPDATE_TOOL, {
+          recordTypes: [trainingType(true), WATER_TYPE],
+          panel: "Водата за деня и последните тренировки.",
+        }),
+        call(FINISH_TOOL),
+        call(PANEL_TOOL, { wish: WISH, panel: "Водата за деня с кратки числа." }),
+      ],
+      codegen: [fenced(WATER_PANEL), fenced(`${WATER_PANEL}// кратко\n`)],
+    });
+    await app.request("/api/chat");
+    await send(app, "Треньор, добави проследяване на водата");
+    const preview = await send(app, "2 литра");
+    expect(preview.text).toContain("Сменям панела.");
+    expect(preview.text).toContain("Новият панел: Водата за деня и последните тренировки.");
+
+    // Потребителят пише направо, без да натиска „Поправи“.
+    const fixed = await send(app, WISH);
+
+    expect(calls.builder.at(-1)?.options.tools?.map((tool) => tool.name)).toContain(PANEL_TOOL);
+    expect(fixed.text).toBe(t.builder.change.panelReady);
+    expect(fixed.choices).toEqual([t.builder.accept, t.builder.fix, t.builder.change.cancel]);
+    expect(fixed.panelPreview).toMatch(/^[0-9a-f]{64}$/);
+    expect(fixed.panelPreview).not.toBe(preview.panelPreview);
+    // Пишещият кода получава показания панел и желанието.
+    const asked = JSON.stringify(calls.codegen[1]?.options.prompt);
+    expect(asked).toContain("// вода");
+    expect(asked).toContain(WISH);
+    const [build] = await database.db.select().from(builds);
+    expect(build?.spec.panel).toBe("Водата за деня с кратки числа.");
+    expect(build?.panelSource).toContain("// кратко");
   });
 
   it("„махни пулса“ при 42 записа с пулс: „42 записа ще загубят“ и полето изчезва чак след потвърждение, а стойностите са в историята", async () => {
@@ -260,7 +320,6 @@ describe("промяна и отмяна на готов колега", () => {
     expect(before.filter((row) => "пулс" in row.fields)).toHaveLength(42);
     expect((await currentSpec(database.db, scope()))?.version).toBe(1);
 
-    await send(app, t.builder.accept);
     await send(app, t.builder.accept);
 
     const current = await currentSpec(database.db, scope());
@@ -360,7 +419,6 @@ describe("промяна и отмяна на готов колега", () => {
     expect(question.text).toBe(QUESTION);
     await send(app, "2 литра");
     await send(app, t.builder.accept);
-    await send(app, t.builder.accept);
     await send(app, "Треньор, върни както беше");
     const kept = await send(app, t.builder.change.revertNo);
     expect(kept.text).toBe(t.builder.change.revertKept);
@@ -396,34 +454,20 @@ describe("промяна и отмяна на готов колега", () => {
     expect(missing.status).toBe(404);
   });
 
-  it("отказана промяна не оставя нова версия: нито при разликата, нито при панела", async () => {
-    const { app } = appWith({
-      colleague: [ADD_WATER, ADD_WATER],
-      builder: [
-        QUESTION,
-        call(UPDATE_TOOL, { recordTypes: [trainingType(true), WATER_TYPE] }),
-        call(FINISH_TOOL),
-        QUESTION,
-        call(UPDATE_TOOL, { recordTypes: [trainingType(true), WATER_TYPE] }),
-        call(FINISH_TOOL),
-      ],
-      codegen: [fenced(WATER_PANEL)],
-    });
+  it("отказана промяна при прегледа не оставя нова версия", async () => {
+    const { app } = appWith(waterAnswers());
     await app.request("/api/chat");
     await send(app, "Треньор, добави проследяване на водата");
-    await send(app, "2 литра");
+    const preview = await send(app, "2 литра");
+    expect(preview.panelPreview).toBeDefined();
+    expect(preview.choices).toEqual([t.builder.accept, t.builder.fix, t.builder.change.cancel]);
+
     const cancelled = await send(app, t.builder.change.cancel);
+
     expect(cancelled.text).toBe(t.builder.change.cancelled);
     expect(cancelled.colleague?.id).toBe(moduleId);
-
-    await send(app, "Треньор, добави проследяване на водата");
-    await send(app, "2 литра");
-    const preview = await send(app, t.builder.accept);
-    expect(preview.choices).toEqual([t.builder.accept, t.builder.fix, t.builder.change.cancel]);
-    await send(app, t.builder.change.cancel);
-
     expect((await versions(app)).map((version) => version.version)).toEqual([1]);
     const states = await database.db.select({ state: builds.state }).from(builds);
-    expect(states.map((row) => row.state)).toEqual(["cancelled", "cancelled"]);
+    expect(states.map((row) => row.state)).toEqual(["cancelled"]);
   });
 });

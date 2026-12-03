@@ -48,6 +48,7 @@ export async function generatePanel(options: {
   for (let attempt = 1; attempt <= MAX_PANEL_ATTEMPTS; attempt += 1) {
     const reply = await runAgent({
       model: options.model,
+      label: "codegen",
       instructions: t.builder.codegen.instructions,
       messages,
     });

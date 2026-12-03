@@ -13,7 +13,7 @@ import { runTurn } from "../chat/turn.ts";
 import type { Config, Env } from "../config.ts";
 import { migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
-import { t } from "../i18n/bg.ts";
+
 import { createModelLayer, defaultProviders, type ModelProvider } from "../models/layer.ts";
 import { type Ledger, spentTonight } from "./ledger.ts";
 import { budgetFrom, costOf, type EvalResult, usd } from "./run.ts";
@@ -25,8 +25,8 @@ export const PANEL_REQUESTS = [
   { label: "organizator", request: "искам колега, който да ми подрежда графика" },
 ] as const;
 
-/** Заявка, изрично „да“, „ти реши“ и „Изглежда добре“ на резюмето: стига се до прегледа. */
-const messagesFor = (request: string) => [request, "да", "Ти реши", t.builder.accept];
+/** Заявка, изрично „да“ и „ти реши“: строителят показва резюмето и прегледа заедно. */
+const messagesFor = (request: string) => [request, "да", "Ти реши"];
 
 /** Къде остават кодът и снимките на прегледите. */
 const OUT_DIR = ".data/eval-panels";

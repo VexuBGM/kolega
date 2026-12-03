@@ -5,6 +5,7 @@ import { createApp } from "./app.ts";
 import type { Config } from "./config.ts";
 import { migrateDatabase, openDatabase } from "./db/client.ts";
 import { LOCAL_OWNER } from "./db/owner.ts";
+import { enableTraces } from "./debug/trace.ts";
 import { embedderOf } from "./documents/embeddings.ts";
 import {
   DOCLING_OCR_LANGUAGES,
@@ -76,9 +77,13 @@ export async function startServer(
   const purgeTimer = setInterval(purge, PURGE_INTERVAL_MS);
   purgeTimer.unref();
 
+  if (config.debug) {
+    enableTraces();
+  }
   const app = createApp({
     db: database.db,
     models,
+    debug: config.debug,
     buildPanel: options.buildPanel,
     webDir: config.webDir,
     documents,

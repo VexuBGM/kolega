@@ -30,9 +30,17 @@ const INTRO = `# Каталог на панела
 и една в тесен. \`<div className="stack">\` е колона. Панелът се подрежда според своята ширина.
 `;
 
+/**
+ * Кодът на блок с еднакви краища на редовете. В Windows git може да запише файловете
+ * с CRLF, а тогава типовете не се разпознават и каталогът остава без тях.
+ */
+async function readSource(path: string): Promise<string> {
+  return (await readFile(path, "utf8")).replaceAll("\r\n", "\n");
+}
+
 /** Имената на изнесените блокове и файловете им, по реда в `blocks/index.ts`. */
 async function blockFiles(): Promise<{ name: string; file: string }[]> {
-  const index = await readFile(join(blocksDir, "index.ts"), "utf8");
+  const index = await readSource(join(blocksDir, "index.ts"));
   return [...index.matchAll(/^export \{ (\w+)[^}]*\} from "\.\/([\w.]+)";$/gm)].map((match) => ({
     name: match[1] ?? "",
     file: match[2] ?? "",
@@ -82,7 +90,7 @@ function typesOf(source: string): string {
 export async function panelCatalog(): Promise<string> {
   const sections = [];
   for (const { name, file } of await blockFiles()) {
-    const source = await readFile(join(blocksDir, file), "utf8");
+    const source = await readSource(join(blocksDir, file));
     sections.push(
       `## ${name}\n\n${descriptionOf(source, name)}\n\n\`\`\`ts\n${typesOf(source)}\n\`\`\`\n`,
     );

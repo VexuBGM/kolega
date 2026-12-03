@@ -169,6 +169,8 @@ export async function diffText(
     ],
     removed: [...removed, ...diff.removedPurposes.map(texts.purpose)],
     changed: diff.changed.map((part) => texts.parts[part]),
+    // „Сменям панела“ не казва нищо: потребителят вижда какъв ще е новият панел.
+    panel: diff.changed.includes("panel") ? after.panel : undefined,
   });
 }
 

@@ -91,6 +91,19 @@ describe("предаване от чата с KOLEGA (#72)", () => {
     expect(go).not.toHaveBeenCalled();
   });
 
+  it("при отговор на строителя остава на място: той няма свой екран", async () => {
+    const go = vi.fn();
+    const building: ChatStreamEvent[] = [
+      {
+        type: "done",
+        message: message("assistant", "Какво ще следиш?", { id: "builder", name: "Строител" }),
+      },
+    ];
+    await followHandoff(replyingApi([], building), undefined, go).send("x", () => {});
+    await followHandoff(replyingApi([], building), "m-1", go).send("x", () => {});
+    expect(go).not.toHaveBeenCalled();
+  });
+
   it("лентата знае последното съобщение: от историята и от новите отговори", async () => {
     const seen: (string | undefined)[] = [];
     const api = watchLast(replyingApi([message("assistant", "Здравей!")], handedOff), (last) =>

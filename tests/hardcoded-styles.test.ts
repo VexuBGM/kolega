@@ -22,7 +22,8 @@ function scalesFromTokens(): Scales {
 /** Кодът на приложението: всичко в apps/web без тестовете и без файла с tokens. */
 function appFiles(dir = "apps/web/src"): string[] {
   return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
+    // С „/“ и на Windows, за да съвпада с TOKENS_PATH.
+    const path = `${dir}/${entry.name}`;
     if (entry.isDirectory()) {
       return appFiles(path);
     }
