@@ -191,8 +191,9 @@ export async function proposalNews(db: Db, scope: Scope) {
 
 /**
  * „Нов разговор“ (#181): чакащите предложения от стария разговор в чата минават в новия.
- * За всяко старо съобщение с чакащи предложения колегата казва ново кратко съобщение и
- * картите се закачат за него. Решените предложения остават в стария разговор.
+ * За всяко старо съобщение с чакащи предложения има ново кратко съобщение и картите се
+ * закачат за него. Решените предложения остават в стария разговор. В главния чат
+ * съобщението е от KOLEGA: иначе на следващото съобщение би отговорил предложилият колега.
  */
 export async function carryPendingProposals(db: Db, ownerId: string, chat: string | null) {
   const rows = await db
@@ -214,8 +215,8 @@ export async function carryPendingProposals(db: Db, ownerId: string, chat: strin
       .values({
         ownerId,
         role: "assistant",
-        text: t.proposal.stillPending,
-        moduleId: group[0]?.moduleId ?? null,
+        text: t.proposal.stillPending(group.length),
+        moduleId: chat === null ? null : (group[0]?.moduleId ?? null),
         chatModuleId: chat,
       })
       .returning({ id: chatMessages.id });

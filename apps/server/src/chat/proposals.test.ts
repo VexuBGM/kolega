@@ -93,7 +93,7 @@ describe("предложения между колегите", () => {
   });
 
   /** Приложение с фалшив модел за колегите. Всяко извикване на модел се записва в `calls`. */
-  function appWith(colleague: FakeReply[]) {
+  function appWith(colleague: FakeReply[], kolega: FakeReply[] = []) {
     const calls: FakeCall[] = [];
     const models = createModelLayer({
       models: {
@@ -101,7 +101,7 @@ describe("предложения между колегите", () => {
         kolega: { provider: "fake", model: "kolega" },
         colleague: { provider: "fake", model: "colleague" },
       },
-      providers: { fake: createFakeProvider({ colleague, kolega: [] }, { calls }) },
+      providers: { fake: createFakeProvider({ colleague, kolega }, { calls }) },
     });
     const app = createApp({ db: database.db, models, now: () => TODAY });
     return { app, calls };
@@ -382,8 +382,8 @@ describe("предложения между колегите", () => {
     expect(fresh).toEqual([
       expect.objectContaining({
         role: "assistant",
-        text: t.proposal.stillPending,
-        colleague: { id: teacherId, name: "Учител" },
+        text: t.proposal.stillPending(1),
+        colleague: null,
         proposals: [expect.objectContaining({ id, to: "Организатор", status: "pending" })],
       }),
     ]);
@@ -391,6 +391,30 @@ describe("предложения между колегите", () => {
     expect((await decide(app, id, "accept")).status).toBe(200);
     expect(await organizerEvents()).toHaveLength(1);
     expect((await history(app))[0]?.proposals?.[0]?.status).toBe("accepted");
+  });
+
+  it("след „Нов разговор“ с чакащо предложение на следващото съобщение отговаря KOLEGA", async () => {
+    const { app } = appWith([PROPOSE, PROPOSED_TEXT], ["Тук съм, KOLEGA."]);
+    await send(app, "планирай ми учене за изпита");
+    await newChat(app);
+
+    const reply = await send(app, "здравей");
+
+    expect(reply).toMatchObject({ text: "Тук съм, KOLEGA.", colleague: null });
+  });
+
+  it("две чакащи предложения от едно съобщение минават заедно, с текст за повече от едно", async () => {
+    const { app } = appWith([
+      { toolCalls: [PROPOSE.toolCalls[0], PROPOSE.toolCalls[0]] },
+      PROPOSED_TEXT,
+    ]);
+    await send(app, "планирай ми учене за изпита");
+
+    const fresh = await newChat(app);
+
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0]?.text).toBe(t.proposal.stillPending(2));
+    expect(fresh[0]?.proposals?.map((card) => card.status)).toEqual(["pending", "pending"]);
   });
 
   it("решено предложение остава в стария разговор, а новият е празен", async () => {
