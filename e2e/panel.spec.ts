@@ -688,7 +688,7 @@ test.describe("панелът се вижда добре на телефон и 
     const frame = await seededPanel(page, request);
 
     const panel = await page.getByTestId("panel-frame").boundingBox();
-    // Чатът е вдясно от панела (#72).
+    // Чатът е вдясно от панела (#72). Менюто започва затворено (#172).
     const dock = await page.getByTestId("chat-dock").boundingBox();
     expect((panel?.width ?? 0) + (dock?.width ?? 0)).toBe(1280);
     await expectNoSidewaysScroll(page, frame);

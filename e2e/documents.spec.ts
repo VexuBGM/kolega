@@ -71,6 +71,8 @@ test("документ при Треньора: обработка, отгово
   });
 
   await test.step("в настройките: изтривам с потвърждение и връщам от кошчето", async () => {
+    // Настройките са долу в менюто (#172).
+    await page.getByRole("button", { name: "Отвори менюто" }).click();
     await page.getByRole("link", { name: "Настройки" }).click();
     await expect(page).toHaveURL(/\/nastroiki$/);
     const coach = page.getByRole("region", { name: "Документи на Треньор" });

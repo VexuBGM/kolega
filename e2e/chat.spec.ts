@@ -218,6 +218,8 @@ test("чат с KOLEGA през истинското приложение", asyn
     await expect(messages(page).last()).toHaveAttribute("data-author", "Треньор");
     await expect(messages(page).last()).not.toHaveAttribute("data-streaming");
 
+    // Настройките са долу в менюто (#172).
+    await page.getByRole("button", { name: "Отвори менюто" }).click();
     await page.getByRole("link", { name: "Настройки" }).click();
     await expect(page).toHaveURL(/\/nastroiki$/);
     await expect(coachMemory().getByText(knee)).toBeVisible();

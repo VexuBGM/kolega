@@ -1,5 +1,5 @@
 import type { ChatMessage, ChatStreamEvent, ModuleSummary } from "@kolega/shared";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ColleagueScreen } from "@/features/colleagues/ColleagueScreen";
 import { Home } from "@/features/home/Home";
@@ -134,7 +134,12 @@ describe("Screen: панелът отпред, чатът закачен (#72)",
   function renderScreen() {
     return render(
       <Screen colleague={trainer} api={quietApi} loadColleagues={async () => modules}>
-        {() => <p>Панелът</p>}
+        {({ menu }) => (
+          <>
+            <header>{menu.button}</header>
+            <p>Панелът</p>
+          </>
+        )}
       </Screen>,
     );
   }
@@ -199,20 +204,60 @@ describe("Screen: панелът отпред, чатът закачен (#72)",
     expect(dock.style.getPropertyValue("--chat-w")).toBe("444px");
   });
 
-  it("горната лента води към KOLEGA и към всеки колега", async () => {
+  it("менюто води към KOLEGA, към всеки колега и към отделния му чат (#172)", async () => {
     renderScreen();
-    const kolega = screen.getByRole("link", { name: t.chat.kolegaName });
+    const menu = screen.getByRole("complementary", { name: t.layout.menu });
+    const kolega = within(menu).getByRole("link", { name: t.chat.kolegaName });
     expect(kolega.getAttribute("href")).toBe("/");
-    const tab = await screen.findByRole("link", { name: /Финанси/ });
-    expect(tab.getAttribute("href")).toBe("/kolegi/m-2");
-    expect(screen.getByRole("link", { name: /Треньор/ }).getAttribute("aria-current")).toBe("page");
+    const nav = await within(menu).findByRole("navigation", { name: t.colleagues.title });
+    expect(within(nav).getByRole("link", { name: "Финанси" }).getAttribute("href")).toBe(
+      "/kolegi/m-2",
+    );
+    expect(
+      within(nav)
+        .getByRole("link", { name: t.colleagues.chatTitle("Финанси") })
+        .getAttribute("href"),
+    ).toBe("/kolegi/m-2/chat");
+    expect(within(nav).getByRole("link", { name: "Треньор" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
     // Логото е знакът „к●лега“, а за екранни четци е „KOLEGA“.
-    const logo = screen.getByRole("img", { name: t.chat.kolegaName });
+    const logo = within(menu).getByRole("img", { name: t.chat.kolegaName });
     expect(logo.querySelector("svg")).not.toBeNull();
-    // Линкът към настройките (#59) е в същата лента.
-    expect(screen.getByRole("link", { name: t.settings.link }).getAttribute("href")).toBe(
+    // Линкът към настройките (#59) е долу в менюто.
+    expect(within(menu).getByRole("link", { name: t.settings.link }).getAttribute("href")).toBe(
       "/nastroiki",
     );
+  });
+
+  it("на лаптоп менюто започва затворено, отваря се с иконката и помни избора (#172)", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    renderScreen();
+    const menu = screen.getByRole("complementary", { name: t.layout.menu });
+    const open = screen.getByRole("button", { name: t.layout.openMenu });
+    expect(menu.className).toContain("lg:hidden");
+    expect(open.className).not.toContain("lg:hidden");
+    fireEvent.click(open);
+    expect(menu.className).toContain("lg:flex");
+    // Докато менюто е отворено, иконката за отваряне се крие.
+    expect(open.className).toContain("lg:hidden");
+    expect(localStorage.getItem("kolega.menu.open")).toBe("1");
+    fireEvent.click(screen.getByRole("button", { name: t.layout.closeMenu }));
+    expect(menu.className).toContain("lg:hidden");
+    expect(localStorage.getItem("kolega.menu.open")).toBeNull();
+  });
+
+  it("на телефон менюто излиза върху екрана и се затваря с Escape (#172)", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    renderScreen();
+    const menu = screen.getByRole("complementary", { name: t.layout.menu });
+    expect(menu.dataset.open).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: t.layout.openMenu }));
+    expect(menu.dataset.open).toBe("true");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(menu.dataset.open).toBe("false");
+    // Затварянето на телефон не се помни за лаптопа.
+    expect(localStorage.getItem("kolega.menu.open")).toBeNull();
   });
 });
 
@@ -248,7 +293,7 @@ describe("Home: началният екран (#72)", () => {
 });
 
 describe("ColleagueScreen: обратно към KOLEGA (#72)", () => {
-  it("с едно докосване: стрелката горе и разделът KOLEGA водят към началото", async () => {
+  it("иконката горе отваря менюто, а в него KOLEGA води към началото", async () => {
     const api: ChatApi = { load: async () => [], send: async () => {}, retry: async () => {} };
     render(
       <ColleagueScreen
@@ -258,8 +303,14 @@ describe("ColleagueScreen: обратно към KOLEGA (#72)", () => {
         load={async () => ({ ...modules[0], panel: { status: "none" } }) as never}
       />,
     );
-    expect(screen.getByRole("link", { name: t.colleagues.back }).getAttribute("href")).toBe("/");
-    expect(screen.getByRole("link", { name: t.chat.kolegaName }).getAttribute("href")).toBe("/");
+    const header = (await screen.findByRole("heading", { name: "Треньор" })).closest("header");
+    expect(
+      within(header as HTMLElement).getByRole("button", { name: t.layout.openMenu }),
+    ).toBeDefined();
+    const menu = screen.getByRole("complementary", { name: t.layout.menu });
+    expect(within(menu).getByRole("link", { name: t.chat.kolegaName }).getAttribute("href")).toBe(
+      "/",
+    );
     expect(await screen.findByText(t.panel.none)).toBeDefined();
   });
 });

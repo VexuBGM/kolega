@@ -29,11 +29,9 @@ export const bg = {
   },
   colleagues: {
     title: "Колеги",
-    back: "Назад към KOLEGA",
     loading: "Зареждам…",
     missing: "Няма такъв колега.",
     failed: "Не успях да заредя колегата. Опитай пак.",
-    backToPanel: (name: string) => `Назад към панела на ${name}`,
     chatTitle: (name: string) => `Чат с ${name}`,
     chatIntro: (name: string) =>
       `Тук говориш само с ${name}. Записите и паметта са общи с главния чат.`,
@@ -110,6 +108,10 @@ export const bg = {
     /** Авторът на последното съобщение, когато е на потребителя. */
     you: "Ти",
     resize: "Ширина на чата",
+    /** Менюто вляво с колегите (#172). */
+    menu: "Меню",
+    openMenu: "Отвори менюто",
+    closeMenu: "Затвори менюто",
   },
   home: {
     greeting: "Здравей",

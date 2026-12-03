@@ -57,17 +57,10 @@ export function ColleagueScreen(props: {
       api={props.api}
       loadColleagues={props.loadColleagues}
     >
-      {() => (
+      {({ menu }) => (
         <>
           <header className="flex items-center gap-3 border-b px-4 py-2">
-            {/* На лаптоп към KOLEGA води разделът в горната лента. */}
-            <a
-              href="/"
-              aria-label={t.colleagues.back}
-              className="grid size-control shrink-0 place-items-center rounded-full font-semibold text-lg hover:bg-muted lg:hidden"
-            >
-              ‹
-            </a>
+            {menu.button}
             {module && <Avatar name={module.name} />}
             <div className="min-w-0 flex-1">
               <h1 className="truncate font-semibold leading-tight">

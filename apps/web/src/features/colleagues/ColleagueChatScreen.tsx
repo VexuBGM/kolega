@@ -1,17 +1,15 @@
-import type { ModuleDetails } from "@kolega/shared";
+import type { ModuleDetails, ModuleSummary } from "@kolega/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Chat } from "@/features/chat/Chat";
+import { MenuShell } from "@/features/layout/Menu";
+import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { t } from "@/i18n/bg";
 import { type ChatApi, colleagueChatApi } from "@/lib/chat-api";
 import { createDocumentsApi } from "@/lib/documents-api";
 import { fetchModule } from "@/lib/modules-api";
-import { colleaguePath } from "./ColleagueList";
 
-const CHAT_SUFFIX = "/chat";
-
-/** Адресът на отделния чат на колегата (#67). */
-export const colleagueChatPath = (moduleId: string) => `${colleaguePath(moduleId)}${CHAT_SUFFIX}`;
+export { colleagueChatPath } from "./ColleagueList";
 
 /** Чий отделен чат е отворен според адреса. Няма такъв: `undefined`. */
 export function colleagueChatIdFromPath(pathname: string): string | undefined {
@@ -27,6 +25,7 @@ export function ColleagueChatScreen(props: {
   moduleId: string;
   load?: (moduleId: string) => Promise<ModuleDetails | undefined>;
   api?: ChatApi;
+  loadColleagues?: () => Promise<ModuleSummary[]>;
 }) {
   const { moduleId, load = fetchModule } = props;
   const [name, setName] = useState<string | null>(null);
@@ -47,22 +46,25 @@ export function ColleagueChatScreen(props: {
 
   const title = name ?? t.colleagues.title;
   return (
-    <main className="flex h-dvh flex-col">
-      <header className="flex items-center gap-3 border-b px-4 py-2">
-        <a
-          href={colleaguePath(moduleId)}
-          aria-label={t.colleagues.backToPanel(title)}
-          className="grid size-control shrink-0 place-items-center rounded-full font-semibold text-lg hover:bg-muted"
-        >
-          ‹
-        </a>
-        {name && <Avatar name={name} />}
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate font-semibold leading-tight">{t.colleagues.chatTitle(title)}</h1>
-          <p className="truncate text-muted-foreground text-xs">{t.colleagues.chatIntro(title)}</p>
-        </div>
-      </header>
-      <Chat api={api} title={t.colleagues.chatTitle(title)} documents={documents} />
-    </main>
+    <MenuShell currentChat={moduleId} load={props.loadColleagues}>
+      {(menu) => (
+        <main className="flex min-h-0 flex-1 flex-col">
+          <OfflineBanner />
+          <header className="flex items-center gap-3 border-b px-4 py-2">
+            {menu.button}
+            {name && <Avatar name={name} />}
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate font-semibold leading-tight">
+                {t.colleagues.chatTitle(title)}
+              </h1>
+              <p className="truncate text-muted-foreground text-xs">
+                {t.colleagues.chatIntro(title)}
+              </p>
+            </div>
+          </header>
+          <Chat api={api} title={t.colleagues.chatTitle(title)} documents={documents} />
+        </main>
+      )}
+    </MenuShell>
   );
 }

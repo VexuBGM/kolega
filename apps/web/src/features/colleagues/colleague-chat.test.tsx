@@ -32,10 +32,11 @@ describe("отделният чат на колегата", () => {
 
   it("няма вход от заглавната лента на екрана с панела (#149)", async () => {
     render(<ColleagueScreen moduleId="m-1" load={async () => trainer} />);
-    await screen.findByRole("heading", { name: "Треньор" });
+    const heading = await screen.findByRole("heading", { name: "Треньор" });
     expect(screen.queryByRole("link", { name: /Отвори чата с/ })).toBeNull();
     expect(screen.queryByRole("link", { name: "Чат" })).toBeNull();
-    expect(document.querySelector('a[href="/kolegi/m-1/chat"]')).toBeNull();
+    const header = heading.closest("header");
+    expect(header?.querySelector('a[href="/kolegi/m-1/chat"]')).toBeNull();
   });
 
   it("говори със сървъра по адреса на колегата, не по главния", async () => {
@@ -67,6 +68,8 @@ describe("отделният чат на колегата", () => {
     expect(
       await screen.findByRole("heading", { name: t.colleagues.chatTitle("Треньор") }),
     ).toBeTruthy();
-    expect(screen.getByRole("link", { name: t.colleagues.backToPanel("Треньор") })).toBeTruthy();
+    // Към панела и към другите колеги води менюто (#172).
+    expect(screen.getByRole("button", { name: t.layout.openMenu })).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: t.layout.menu })).toBeTruthy();
   });
 });
