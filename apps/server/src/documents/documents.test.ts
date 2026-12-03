@@ -18,6 +18,7 @@ import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fake.ts";
 import { createModelLayer, defaultProviders } from "../models/layer.ts";
 import { ensureSampleModule, loadModuleSpec } from "../modules/store.ts";
+import { trashModule } from "../modules/trash.ts";
 import { fakeExtractor, type TextExtractor } from "./extract.ts";
 import { createDocumentService, type DocumentService } from "./service.ts";
 import { makeTextPdf } from "./test-pdf.ts";
@@ -638,6 +639,43 @@ describe("документи на колега", () => {
       t.documents.keptOld("plan.pdf"),
       t.documents.whichColleague("drug.pdf", null),
     ]);
+  });
+
+  it("колегата на чакащия документ е в кошчето: KOLEGA пита на кой друг колега да го даде (#189)", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app, documents } = appWith();
+    await readyPlan(app, documents);
+    await uploaded(app, "plan.pdf", makeTextPdf(["Нов план."]), coachId);
+    await trashModule(database.db, { ownerId: LOCAL_OWNER, moduleId: coachId }, now);
+
+    const fresh = await newChat(app);
+
+    expect(fresh).toEqual([
+      expect.objectContaining({
+        colleague: null,
+        text: t.documents.whichColleague("plan.pdf", null),
+        choices: ["Финанси"],
+      }),
+    ]);
+    const reply = await send(app, "Финанси");
+    expect(reply.text).toBe(t.documents.received("plan.pdf"));
+    await documents.idle();
+    const financesId = reply.colleague?.id as string;
+    expect((await listOf(app, financesId)).documents.map((document) => document.status)).toEqual([
+      "ready",
+    ]);
+  });
+
+  it("чакащ документ, а колеги вече няма: KOLEGA казва това и документът се маха", async () => {
+    const { app } = appWith();
+    await uploaded(app, "plan.pdf", makeTextPdf(["План."]), null);
+    await trashModule(database.db, { ownerId: LOCAL_OWNER, moduleId: coachId }, now);
+
+    const fresh = await newChat(app);
+
+    expect(fresh.map((message) => message.text)).toEqual([t.documents.noColleagues("plan.pdf")]);
+    expect(await database.db.select().from(documentsTable)).toEqual([]);
+    expect(await readdir(dir)).toEqual([]);
   });
 
   it("без чакащ документ новият разговор е празен", async () => {

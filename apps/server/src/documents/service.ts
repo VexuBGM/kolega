@@ -238,26 +238,42 @@ export function createDocumentService(deps: DocumentDeps) {
 
   /**
    * Задава пак въпроса за последния документ в чата, който чака избор: при „Нов разговор“
-   * (#182) и след отговор за друг документ (#188). Без такъв документ връща `null`.
+   * (#182) и след отговор за друг документ (#188). Връща съобщенията, които е казал.
+   *
+   * Колегата на документа е в кошчето: KOLEGA пита на кой друг колега да го даде.
+   * Колеги вече няма: документът се маха, както при качване без колеги (#189).
    */
-  async function askAgain(ownerId: string, chat: string | null = null) {
-    const pending = await awaiting(ownerId, chat);
-    if (!pending) {
-      return null;
-    }
-    if (pending.moduleId !== null) {
-      const colleague = await colleagueOf(ownerId, pending.moduleId);
-      return colleague
-        ? say(pending, t.documents.sameName(pending.name), colleague, [
+  async function askAgain(ownerId: string, chat: string | null = null): Promise<ChatMessage[]> {
+    const said: ChatMessage[] = [];
+    for (;;) {
+      const pending = await awaiting(ownerId, chat);
+      if (!pending) {
+        return said;
+      }
+      const colleague =
+        pending.moduleId === null ? null : await colleagueOf(ownerId, pending.moduleId);
+      if (colleague) {
+        said.push(
+          await say(pending, t.documents.sameName(pending.name), colleague, [
             t.documents.replace,
             t.documents.keepOld,
-          ])
-        : null;
+          ]),
+        );
+        return said;
+      }
+      const choices = (await listCatalogue(db, ownerId)).map((entry) => entry.name);
+      if (choices.length > 0) {
+        if (pending.moduleId !== null) {
+          await update(pending.id, { moduleId: null, replaces: null });
+        }
+        said.push(
+          await say(pending, t.documents.whichColleague(pending.name, null), null, choices),
+        );
+        return said;
+      }
+      await discard(pending);
+      said.push(await say(pending, t.documents.noColleagues(pending.name), null));
     }
-    const choices = (await listCatalogue(db, ownerId)).map((entry) => entry.name);
-    return choices.length > 0
-      ? say(pending, t.documents.whichColleague(pending.name, null), null, choices)
-      : null;
   }
 
   /** Кой колега подхожда на документа по името му, според модела на KOLEGA. */
@@ -391,8 +407,7 @@ export function createDocumentService(deps: DocumentDeps) {
       }
       // Ако и друг документ чака избор, въпросът за него идва веднага след отговора (#188).
       // Докато този още чака „Замени“ или „Остави стария“, следващият не се пита.
-      const next = reply.choices ? null : await askAgain(ownerId, chat);
-      return next ? [reply, next] : [reply];
+      return reply.choices ? [reply] : [reply, ...(await askAgain(ownerId, chat))];
     },
 
     askAgain,
