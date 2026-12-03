@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
-import { chatMessages, documents as documentsTable } from "../db/schema.ts";
+import { chatMessages, documents as documentsTable, proposals } from "../db/schema.ts";
 import { t } from "../i18n/bg.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fake.ts";
@@ -528,6 +528,36 @@ describe("документи на колега", () => {
     expect(await newChat(app)).toEqual([]);
     const fresh = await newChat(app, `/api/chat/kolegi/${coachId}`);
     expect(fresh.map((message) => message.text)).toEqual([t.documents.sameName("plan.pdf")]);
+  });
+
+  it("с чакащо предложение и чакащ документ въпросът за документа е последен и изборът минава", async () => {
+    const financesId = (
+      await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES })
+    ).moduleId;
+    const { app, documents } = appWith();
+    const oldId = await readyPlan(app, documents);
+    const [message] = await database.db
+      .insert(chatMessages)
+      .values({ ownerId: LOCAL_OWNER, role: "assistant", text: "Предлагам.", moduleId: coachId })
+      .returning({ id: chatMessages.id });
+    await database.db.insert(proposals).values({
+      ownerId: LOCAL_OWNER,
+      fromModuleId: coachId,
+      toModuleId: financesId,
+      type: "разход",
+      fields: {},
+      messageId: message?.id,
+    });
+    await uploaded(app, "plan.pdf", makeTextPdf(["Нов план."]), coachId);
+
+    const fresh = await newChat(app);
+
+    expect(fresh.map((entry) => entry.text)).toEqual([
+      t.proposal.stillPending(1),
+      t.documents.sameName("plan.pdf"),
+    ]);
+    expect((await send(app, t.documents.keepOld)).text).toBe(t.documents.keptOld("plan.pdf"));
+    expect((await listOf(app, coachId)).documents.map((document) => document.id)).toEqual([oldId]);
   });
 
   it("без чакащ документ новият разговор е празен", async () => {
