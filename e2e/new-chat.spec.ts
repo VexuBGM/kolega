@@ -186,3 +186,49 @@ for (const size of [phone, laptop]) {
     expect(listed.result?.records?.map((record) => record.fields.сума)).toEqual([7]);
   });
 }
+
+async function uploadTo(request: APIRequestContext, moduleId: string, text: string) {
+  const response = await request.post("/api/documents", {
+    multipart: {
+      file: { name: "plan.txt", mimeType: "text/plain", buffer: Buffer.from(text) },
+      chat: moduleId,
+    },
+  });
+  expect(response.status()).toBe(201);
+}
+
+for (const size of [phone, laptop]) {
+  test(`въпросът за чакащ документ се задава пак в новия разговор (#182, ${size.width} px)`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize(size);
+    const name = unique("Треньор");
+    const moduleId = await createColleague(request, name);
+    await uploadTo(request, moduleId, "Стар план за бягане.");
+    await expect
+      .poll(async () => {
+        const response = await request.get(`/api/documents?colleague=${moduleId}`);
+        return ((await response.json()) as { documents: { status: string }[] }).documents.map(
+          (document) => document.status,
+        );
+      })
+      .toEqual(["ready"]);
+    await uploadTo(request, moduleId, "Нов план за бягане.");
+
+    await page.goto(`/kolegi/${encodeURIComponent(moduleId)}/chat`);
+    await expect(page.getByRole("button", { name: "Остави стария" })).toBeVisible();
+    await Promise.all([
+      reloaded(page, `/api/chat/kolegi/${moduleId}`),
+      page.getByRole("button", { name: "Нов разговор" }).click(),
+    ]);
+    await expect(page.getByText("Зареждам разговора…")).toHaveCount(0);
+    await expect(messages(page)).toHaveCount(1);
+    await expect(messages(page).first()).toContainText("Вече имам документ „plan.txt“.");
+    await expectNoSidewaysScroll(page);
+    await page.screenshot({ path: `${SHOTS}/182-dokument-sled-${size.width}.png` });
+
+    await page.getByRole("button", { name: "Остави стария" }).click();
+    await expect(page.getByText("Добре, оставям стария „plan.txt“.")).toBeVisible();
+  });
+}
