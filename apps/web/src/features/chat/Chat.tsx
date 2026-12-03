@@ -52,10 +52,13 @@ export function Chat({
   api = chatApi,
   title = t.chat.title,
   documents = documentsApi,
+  onBusyChange,
 }: {
   api?: ChatApi;
   title?: string;
   documents?: DocumentsApi;
+  /** Казва кога чатът чака отговор: тогава не може да се започне нов разговор (#180). */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   /** Записаните съобщения. `null` значи, че разговорът още се зарежда. */
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
@@ -84,6 +87,10 @@ export function Chat({
       current = false;
     };
   }, [api]);
+
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: превърта при всяка промяна на разговора
   useEffect(() => {

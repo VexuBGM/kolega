@@ -89,6 +89,7 @@ describe("предложение в чата", () => {
       load: async () => [reply],
       send: async () => {},
       retry: async () => {},
+      startNew: async () => {},
     };
     await act(async () => {
       render(<Chat api={api} />);

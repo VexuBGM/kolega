@@ -82,6 +82,7 @@ describe("линк към страница от документ", () => {
       load: async () => [message(1, "assistant", "Интервали 6 по 400 м [[doc:doc-1#3]].")],
       send: async () => {},
       retry: async () => {},
+      startNew: async () => {},
     };
     render(
       <Screen colleague={coach} api={api} loadColleagues={async () => []}>
@@ -145,6 +146,7 @@ describe("прикачване в чата", () => {
       load: async () => (loads++ === 0 ? initial : reloaded),
       send: async () => {},
       retry: async () => {},
+      startNew: async () => {},
     };
   }
 

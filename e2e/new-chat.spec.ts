@@ -1,0 +1,153 @@
+/// <reference lib="dom" />
+import { randomUUID } from "node:crypto";
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+
+/**
+ * „Нов разговор“ (#180) в истински браузър, с фалшивия модел. Тестът изчиства главния чат,
+ * затова върви след всички останали (проектът `new-chat` в playwright.config.ts).
+ */
+
+const phone = { width: 390, height: 844 };
+const laptop = { width: 1280, height: 800 };
+const SHOTS = "e2e/screenshots";
+
+const unique = (label: string) => `${label} ${randomUUID().slice(0, 8)}`;
+
+const specOf = (name: string) => `---
+name: ${name}
+description: Пази сметка на разходите ти.
+recordTypes:
+  - name: разход
+    fields:
+      - { name: дата, type: date, required: true }
+      - { name: сума, type: number, required: true }
+---
+
+# Предназначение
+
+- Да знам за какво харча.
+
+# Инструкции
+
+Когато потребителят каже, че е платил нещо, запиши разхода в левове.
+`;
+
+async function createColleague(request: APIRequestContext, name: string): Promise<string> {
+  const response = await request.post("/api/modules", { data: { markdown: specOf(name) } });
+  expect(response.status()).toBe(201);
+  return ((await response.json()) as { id: string }).id;
+}
+
+async function tool(
+  request: APIRequestContext,
+  moduleId: string,
+  name: string,
+  args: Record<string, unknown>,
+) {
+  const response = await request.post(`/api/modules/${moduleId}/panel/tools`, {
+    data: { name, arguments: args },
+  });
+  return (await response.json()) as {
+    result?: { records?: { fields: Record<string, unknown> }[] };
+  };
+}
+
+const messages = (page: Page) => page.getByTestId("chat-message");
+
+async function say(page: Page, text: string) {
+  await page.getByRole("textbox", { name: "Съобщение" }).fill(text);
+  await page.getByRole("button", { name: "Изпрати" }).click();
+  await expect(messages(page).last()).toHaveAttribute("data-role", "assistant");
+  await expect(messages(page).last()).not.toHaveAttribute("data-streaming", "true");
+}
+
+/** Чака чатът да се зареди наново от сървъра след „Нов разговор“. */
+function reloaded(page: Page, path: string) {
+  return page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" && new URL(response.url()).pathname === path,
+  );
+}
+
+async function expectNoSidewaysScroll(page: Page) {
+  const widths = await page.evaluate(() => ({
+    page: document.documentElement.scrollWidth,
+    view: window.innerWidth,
+  }));
+  expect(widths.page).toBeLessThanOrEqual(widths.view);
+}
+
+for (const size of [phone, laptop]) {
+  test(`чатът на колега започва наново, а записите остават (${size.width} px)`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize(size);
+    const name = unique("Финанси");
+    const moduleId = await createColleague(request, name);
+    await tool(request, moduleId, "records_add", {
+      type: "разход",
+      fields: { дата: "2026-12-02", сума: 12.5 },
+    });
+    const old = `Старо ${randomUUID().slice(0, 8)}`;
+
+    await page.goto(`/kolegi/${encodeURIComponent(moduleId)}/chat`);
+    await expect(page.getByRole("heading", { name: `Чат с ${name}` })).toBeVisible();
+    await say(page, old);
+    await expect(messages(page)).toHaveCount(2);
+    await page.screenshot({ path: `${SHOTS}/180-kolega-predi-${size.width}.png` });
+
+    const button = page.getByRole("button", { name: "Нов разговор" });
+    await expect(button).toBeVisible();
+    await expect(button).toBeInViewport();
+    await Promise.all([reloaded(page, `/api/chat/kolegi/${moduleId}`), button.click()]);
+    await expect(page.getByText("Зареждам разговора…")).toHaveCount(0);
+    await expect(messages(page)).toHaveCount(0);
+    await expectNoSidewaysScroll(page);
+    await page.screenshot({ path: `${SHOTS}/180-kolega-sled-${size.width}.png` });
+
+    // Остава празен и след презареждане, а новото съобщение е само.
+    await page.reload();
+    await expect(page.getByRole("heading", { name: `Чат с ${name}` })).toBeVisible();
+    await expect(messages(page)).toHaveCount(0);
+    await say(page, "Ново начало.");
+    await expect(messages(page)).toHaveCount(2);
+    await expect(page.getByText(old)).toHaveCount(0);
+
+    // Записът от стария разговор е на място.
+    const listed = await tool(request, moduleId, "records_list", { type: "разход" });
+    expect(listed.result?.records?.map((record) => record.fields.сума)).toEqual([12.5]);
+  });
+}
+
+test("главният чат с KOLEGA започва наново (390 и 1280 px)", async ({ page }) => {
+  await page.setViewportSize(phone);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Отвори чата" }).click();
+  const dock = page.getByTestId("chat-dock");
+  await expect(dock).toHaveAttribute("data-open", "true");
+  const old = `Старо ${randomUUID().slice(0, 8)}`;
+  await say(page, old);
+  await expect(dock.getByText(old, { exact: true })).toBeVisible();
+
+  const button = dock.getByRole("button", { name: "Нов разговор" });
+  await expect(button).toBeInViewport();
+  await Promise.all([reloaded(page, "/api/chat"), button.click()]);
+  await expect(dock.getByText("Зареждам разговора…")).toHaveCount(0);
+  await expect(dock.getByTestId("chat-message")).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+  await page.screenshot({ path: `${SHOTS}/180-kolega-glaven-390.png` });
+
+  // Лентата долу вече не показва старото съобщение.
+  await page.getByRole("button", { name: "Затвори чата" }).click();
+  await expect(page.getByRole("button", { name: "Отвори чата" })).not.toContainText(old);
+
+  await page.setViewportSize(laptop);
+  await page.reload();
+  await expect(dock.getByRole("button", { name: "Нов разговор" })).toBeVisible();
+  await expect(dock.getByTestId("chat-message")).toHaveCount(0);
+  await say(page, "Здрасти отново.");
+  await expect(dock.getByTestId("chat-message")).toHaveCount(2);
+  await expect(page.getByText(old)).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS}/180-kolega-glaven-1280.png` });
+});

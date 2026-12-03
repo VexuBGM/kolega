@@ -26,6 +26,7 @@ describe("въпрос към колега в чата", () => {
           finish = resolve;
         }),
       retry: async () => {},
+      startNew: async () => {},
     };
     render(<Chat api={api} />);
     const input = await screen.findByRole("textbox", { name: t.chat.inputLabel });
@@ -74,6 +75,7 @@ describe("въпрос към колега в чата", () => {
       ],
       send: async () => {},
       retry: async () => {},
+      startNew: async () => {},
     };
 
     render(<Chat api={api} />);

@@ -17,13 +17,24 @@ export default defineConfig({
     locale: "bg-BG",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: "documents.spec.ts" },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: ["documents.spec.ts", "new-chat.spec.ts"],
+    },
     // Документите говорят в същия чат, затова вървят след останалите.
     {
       name: "documents",
       use: { ...devices["Desktop Chrome"] },
       testMatch: "documents.spec.ts",
       dependencies: ["chromium"],
+    },
+    // „Нов разговор“ (#180) изчиства главния чат, затова върви последен.
+    {
+      name: "new-chat",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: "new-chat.spec.ts",
+      dependencies: ["documents"],
     },
   ],
   webServer: {

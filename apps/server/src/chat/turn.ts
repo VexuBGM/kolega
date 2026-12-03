@@ -36,7 +36,7 @@ import {
 } from "./colleagues.ts";
 import { kolegaInstructions, loadVoice } from "./kolega.ts";
 import { createProposals, proposalNews } from "./proposals.ts";
-import { addMessage, listMessages, type ReplyDetails } from "./store.ts";
+import { addMessage, listBuildMessages, listMessages, type ReplyDetails } from "./store.ts";
 
 export type TurnDeps = {
   db: Db;
@@ -71,6 +71,13 @@ function toModelMessages(history: ChatMessage[], reader: ChatColleague | null): 
   });
 }
 
+/** Текущият разговор заедно със съобщенията от строенето отпреди него, по реда на писане. */
+function withBuild(current: ChatMessage[], build: ChatMessage[]): ChatMessage[] {
+  const shown = new Set(current.map((message) => message.id));
+  const earlier = build.filter((message) => !shown.has(message.id));
+  return [...earlier, ...current].sort((a, b) => a.id - b.id);
+}
+
 /**
  * Един ход в чата: отговор на последното съобщение на потребителя.
  *
@@ -95,7 +102,7 @@ export async function runTurn(
 ): Promise<TurnResult> {
   const emit = options.emit ?? (async () => {});
   const chat = options.chat ?? null;
-  const [all, catalogue, build, models] = await Promise.all([
+  const [current, catalogue, build, models] = await Promise.all([
     listMessages(deps.db, ownerId, chat),
     listCatalogue(deps.db, ownerId),
     // Строенето е само в главния чат, не в отделния чат на колега.
@@ -103,6 +110,10 @@ export async function runTurn(
     // Изборът от настройките важи от следващия ход.
     modelsOf(deps.db, deps.models, ownerId),
   ]);
+  // Строенето може да е започнало преди „Нов разговор“ (#180): строителят вижда целия си разговор.
+  const all = build
+    ? withBuild(current, await listBuildMessages(deps.db, ownerId, build.id))
+    : current;
   // Строителят е в същия чат, но разговорът с него не влиза в контекста на KOLEGA и колегите.
   const builder: BuilderContext = {
     ...deps,
