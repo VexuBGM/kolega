@@ -1,0 +1,201 @@
+import type { ModuleSummary } from "@kolega/shared";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { Avatar } from "@/components/ui/avatar";
+import { Logo } from "@/components/ui/logo";
+import { ColleagueList } from "@/features/colleagues/ColleagueList";
+import { ThemeToggle } from "@/features/theme/ThemeToggle";
+import { t } from "@/i18n/bg";
+import { fetchModules } from "@/lib/modules-api";
+import { cn } from "@/lib/utils";
+
+/**
+ * Къде се помни дали менюто на лаптоп е отворено. Започва затворено, за да има панелът
+ * цялата ширина и подредбата му от #55 да се запази.
+ */
+const OPEN_KEY = "kolega.menu.open";
+/** Ширината, от която менюто е до съдържанието, а не върху него (`lg` в Tailwind). */
+const WIDE_FROM = 1024;
+/** Ширината на менюто. */
+const MENU_WIDTH = 256;
+
+/** Адресът на настройките. */
+export const SETTINGS_PATH = "/nastroiki";
+
+/** Линкът към настройките: долу в менюто. */
+export function SettingsLink() {
+  return (
+    <a
+      href={SETTINGS_PATH}
+      className="rounded-lg px-2 font-semibold text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-2"
+    >
+      {t.settings.link}
+    </a>
+  );
+}
+
+function isWide(): boolean {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia(`(min-width: ${WIDE_FROM}px)`).matches
+  );
+}
+
+function readClosed(): boolean {
+  try {
+    return localStorage.getItem(OPEN_KEY) !== "1";
+  } catch {
+    return true;
+  }
+}
+
+function saveClosed(closed: boolean) {
+  try {
+    if (closed) {
+      localStorage.removeItem(OPEN_KEY);
+    } else {
+      localStorage.setItem(OPEN_KEY, "1");
+    }
+  } catch {
+    // Без памет менюто просто започва затворено.
+  }
+}
+
+/** Иконката на менюто: страница с колона вляво, като в Claude. */
+function MenuIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      className="size-6 fill-none stroke-current"
+      strokeWidth="1.5"
+    >
+      <rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2" />
+      <path d="M7.75 3.75v12.5" />
+    </svg>
+  );
+}
+
+const iconButton =
+  "grid size-control shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-2";
+
+/** Какво получава съдържанието до менюто. */
+export type MenuControls = {
+  /** Бутонът, който отваря менюто. Сам се крие, докато менюто е отворено до съдържанието. */
+  button: ReactNode;
+  /** Менюто е отворено до съдържанието (на лаптоп). */
+  docked: boolean;
+};
+
+/**
+ * Менюто вляво, като в Claude: KOLEGA, колегите и отделният чат на всеки (#172).
+ * На лаптоп е до съдържанието, започва затворено и помни избора. На телефон излиза отляво върху екрана.
+ */
+export function MenuShell(props: {
+  /** Отвореният колега. Без него е началният екран. */
+  current?: string;
+  /** Чий отделен чат е отворен. */
+  currentChat?: string;
+  load?: () => Promise<ModuleSummary[]>;
+  children: (menu: MenuControls) => ReactNode;
+}) {
+  const { load = fetchModules } = props;
+  const [closed, setClosed] = useState(readClosed);
+  const [sheet, setSheet] = useState(false);
+
+  useEffect(() => {
+    if (!sheet) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setSheet(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [sheet]);
+
+  function open() {
+    if (isWide()) {
+      setClosed(false);
+      saveClosed(false);
+    } else {
+      setSheet(true);
+    }
+  }
+
+  function close() {
+    if (isWide()) {
+      setClosed(true);
+      saveClosed(true);
+    } else {
+      setSheet(false);
+    }
+  }
+
+  const button = (
+    <button
+      type="button"
+      aria-label={t.layout.openMenu}
+      aria-expanded={sheet}
+      onClick={open}
+      className={cn(iconButton, !closed && "lg:hidden")}
+    >
+      <MenuIcon />
+    </button>
+  );
+
+  const home = props.current === undefined && props.currentChat === undefined;
+
+  return (
+    <div className="flex h-dvh">
+      {sheet && (
+        // biome-ignore lint/a11y/noStaticElementInteractions: затварянето е и с бутон, и с Escape
+        // biome-ignore lint/a11y/useKeyWithClickEvents: затварянето е и с бутон, и с Escape
+        <div
+          data-testid="menu-scrim"
+          onClick={() => setSheet(false)}
+          className="fixed inset-0 z-40 bg-foreground/40 lg:hidden"
+        />
+      )}
+      <aside
+        aria-label={t.layout.menu}
+        data-testid="menu"
+        data-open={sheet}
+        style={{ "--menu-w": `${MENU_WIDTH}px` } as CSSProperties}
+        className={cn(
+          "fixed inset-y-0 left-0 z-50 flex w-(--menu-w) max-w-full flex-col gap-2 border-r bg-surface p-3 shadow-lg transition-transform",
+          "lg:relative lg:z-auto lg:shrink-0 lg:translate-x-0 lg:shadow-none",
+          sheet ? "translate-x-0" : "invisible -translate-x-full lg:visible",
+          closed ? "lg:hidden" : "lg:flex",
+        )}
+      >
+        <div className="flex items-center justify-between gap-2 pl-2">
+          <Logo />
+          <button
+            type="button"
+            aria-label={t.layout.closeMenu}
+            onClick={close}
+            className={iconButton}
+          >
+            <MenuIcon />
+          </button>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+          <a
+            href="/"
+            aria-current={home ? "page" : undefined}
+            className="flex min-h-control items-center gap-2 rounded-lg px-2 font-semibold text-muted-foreground text-sm hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+          >
+            <Avatar name={t.chat.kolegaName} size="sm" />
+            {t.chat.kolegaName}
+          </a>
+          <ColleagueList load={load} current={props.current} currentChat={props.currentChat} />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+          <SettingsLink />
+          <ThemeToggle />
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {props.children({ button, docked: !closed })}
+      </div>
+    </div>
+  );
+}

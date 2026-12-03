@@ -1,0 +1,62 @@
+# KOLEGA на един сървър: приложението, PostgreSQL и Docling (текстът от документите). Стъпките са в README.md.
+#   docker compose up -d                          първо пускане
+#   docker compose pull && docker compose up -d   обновяване
+name: kolega
+
+services:
+  app:
+    image: ${KOLEGA_IMAGE:-ghcr.io/vexubgm/kolega:latest}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: ${KOLEGA_ENV_FILE:-.env}
+    environment:
+      # Тези не идват от .env: вътре в контейнера са винаги едни и същи.
+      PORT: "3000"
+      DATABASE_URL: postgres://kolega:${POSTGRES_PASSWORD:?Попълни POSTGRES_PASSWORD в .env}@db:5432/kolega
+      KOLEGA_WEB_DIR: /app/apps/web/dist
+      KOLEGA_DOCUMENTS_DIR: /data/documents
+      KOLEGA_DOCLING_URL: http://docling:5001
+    ports:
+      # Само за самата машина: няма вход, затова отвън се стига само през Tailscale (README.md).
+      - "127.0.0.1:${PORT:-3000}:3000"
+    volumes:
+      - documents:/data/documents
+
+  # Вади текста от PDF, DOCX и снимки, с OCR за сканирани страници. Приложението не го чака:
+  # документите се обработват на заден план, когато той е готов.
+  docling:
+    # Официалният образ и моделът за OCR на кирилица (docker/docling/Dockerfile).
+    build:
+      context: docker/docling
+      args:
+        DOCLING_IMAGE: ${KOLEGA_DOCLING_IMAGE:-quay.io/docling-project/docling-serve-cpu:latest}
+    restart: unless-stopped
+    # 0 го спира, например в проверката на образа (docker/smoke.spec.ts), където не трябва.
+    deploy:
+      replicas: ${KOLEGA_DOCLING_REPLICAS:-1}
+
+  db:
+    # PostgreSQL 17 с pgvector: търсенето в големите документи (#70).
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kolega
+      POSTGRES_DB: kolega
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Попълни POSTGRES_PASSWORD в .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kolega -d kolega"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+# Двете неща за архивиране: базата и папката с документите.
+# Оцеляват при `docker compose down`. Трие ги само `docker compose down -v`.
+volumes:
+  db:
+  documents:

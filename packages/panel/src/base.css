@@ -1,0 +1,492 @@
+/*
+ * Основният стил на всеки панел. Цветовете и шрифтовете идват от приложението
+ * (tokens през общия вход), затова тук няма нито един собствен цвят: докато
+ * tokens ги няма, важат системните цветове на браузъра.
+ * Размерите са скалата от избрания външен вид (#55).
+ */
+:root {
+  color-scheme: light dark;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-lg: 18px;
+  --text-xl: 28px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius: 18px;
+  --radius-sm: 8px;
+  --control: 44px;
+
+  /* Token, който приложението още няма, пада към най-близкия наличен. */
+  --p-background: var(--background, Canvas);
+  --p-foreground: var(--foreground, CanvasText);
+  --p-card: var(--card, var(--p-background));
+  --p-muted: var(--muted, var(--p-background));
+  --p-muted-foreground: var(--muted-foreground, var(--p-foreground));
+  --p-border: var(--border, currentColor);
+  --p-primary: var(--primary, var(--p-foreground));
+  --p-primary-foreground: var(--primary-foreground, var(--p-background));
+  --p-primary-soft: var(--primary-soft, var(--p-muted));
+  --p-success-soft: var(--success-soft, var(--p-muted));
+  --p-destructive: var(--destructive, var(--p-foreground));
+  --p-font: var(--font-sans, system-ui, sans-serif);
+  --p-font-display: var(--font-display, var(--p-font));
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--p-background);
+  color: var(--p-foreground);
+  font-family: var(--p-font);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  overflow-y: auto;
+}
+
+button,
+input,
+select {
+  color: inherit;
+  font: inherit;
+}
+
+/* Съдържанието на панела: една колона, подредена според ширината на самия панел. */
+.panel {
+  container: panel / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0 auto;
+  max-width: 800px;
+  padding: var(--space-4);
+}
+
+.card {
+  background: var(--p-card);
+  border: 1px solid var(--p-border);
+  border-radius: var(--radius);
+  min-width: 0;
+  padding: var(--space-4);
+}
+
+.card-title {
+  color: var(--p-muted-foreground);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  margin: 0 0 var(--space-3);
+}
+
+.muted {
+  color: var(--p-muted-foreground);
+}
+
+.error {
+  color: var(--p-destructive);
+  font-size: var(--text-sm);
+  margin: 0;
+}
+
+/* Карти с по едно число. */
+.nums {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.num {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+}
+
+.num-label {
+  color: var(--p-muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.num-value {
+  font-family: var(--p-font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.num-unit {
+  color: var(--p-muted-foreground);
+  font-family: var(--p-font);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.section {
+  align-items: center;
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+}
+
+.section-title {
+  font-family: var(--p-font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.btn {
+  background: var(--p-card);
+  border: 1px solid var(--p-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-weight: 600;
+  height: var(--control);
+  padding: 0 var(--space-4);
+  white-space: nowrap;
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.btn-primary {
+  background: var(--p-primary);
+  border-color: var(--p-primary);
+  color: var(--p-primary-foreground);
+}
+
+/* Таблица. Широка таблица се плъзга настрани в картата си, не разпъва панела. */
+.table-scroll {
+  overflow-x: auto;
+}
+
+.table {
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  width: 100%;
+}
+
+.table th {
+  border-bottom: 1px solid var(--p-border);
+  color: var(--p-muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  padding: var(--space-2);
+  text-align: left;
+}
+
+.table td {
+  border-bottom: 1px solid var(--p-border);
+  padding: var(--space-3) var(--space-2);
+  white-space: nowrap;
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+.table .number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Полетата са по две на ред, докато има място за тях. */
+.form {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.field {
+  color: var(--p-muted-foreground);
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.field input,
+.field select {
+  background: var(--p-background);
+  border: 1px solid var(--p-border);
+  border-radius: var(--radius-sm);
+  color: var(--p-foreground);
+  font-size: var(--text-base);
+  font-weight: 400;
+  height: var(--control);
+  min-width: 0;
+  padding: 0 var(--space-3);
+  width: 100%;
+}
+
+.btn:focus-visible,
+.field input:focus-visible,
+.field select:focus-visible {
+  outline: 2px solid var(--p-foreground);
+  outline-offset: 2px;
+}
+
+.form .wide {
+  grid-column: 1 / -1;
+}
+
+.stack,
+.two {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Списък: по ред на елемент, стойността вдясно. */
+.list {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.list-item {
+  align-items: center;
+  border-bottom: 1px solid var(--p-border);
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+  padding: var(--space-2) 0;
+}
+
+.list-item:last-child {
+  border-bottom: 0;
+}
+
+.list-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.list-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.list-subtitle,
+.num-note {
+  color: var(--p-muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.list-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Графики: SVG, което се разтяга до ширината на картата. */
+.chart svg {
+  display: block;
+  height: auto;
+  /* Стълб, който расте при нов запис, не бива да мести мястото, докъдето е плъзнат панелът. */
+  overflow-anchor: none;
+  width: 100%;
+}
+
+.chart text {
+  fill: var(--p-muted-foreground);
+  font-family: var(--p-font);
+  font-size: 10px;
+}
+
+.chart .chart-value {
+  fill: var(--p-foreground);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.chart-grid {
+  stroke: var(--p-border);
+  stroke-width: 1;
+}
+
+.chart-bar {
+  fill: var(--p-primary);
+}
+
+.chart-bar-old {
+  fill: var(--p-primary-soft);
+  stroke: var(--p-primary);
+  stroke-width: 1;
+}
+
+.chart-line {
+  fill: none;
+  stroke: var(--p-primary);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+
+.chart-area {
+  fill: var(--p-primary-soft);
+}
+
+.chart-dot {
+  fill: var(--p-card);
+  stroke: var(--p-primary);
+  stroke-width: 2.5;
+}
+
+/* Напредък към цел. Главната цел е голям тъмен блок. */
+.progress-row {
+  align-items: baseline;
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.progress-row b {
+  font-weight: 650;
+}
+
+.progress-row span {
+  color: var(--p-muted-foreground);
+  font-size: var(--text-sm);
+}
+
+.progress-track {
+  background: var(--p-muted);
+  border-radius: 999px;
+  height: 10px;
+  margin: var(--space-2) 0;
+  overflow: hidden;
+}
+
+.progress-track i {
+  background: var(--p-primary);
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+}
+
+.progress-hero {
+  background: var(--p-foreground);
+  border-radius: var(--radius);
+  color: var(--p-background);
+  padding: 20px;
+}
+
+.progress-label {
+  font-size: var(--text-sm);
+  opacity: 0.75;
+}
+
+.progress-value {
+  font-family: var(--p-font-display);
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin: var(--space-1) 0 var(--space-1);
+}
+
+.progress-value small {
+  font-family: var(--p-font);
+  font-size: var(--text-base);
+  font-weight: 500;
+  letter-spacing: 0;
+  opacity: 0.75;
+}
+
+.progress-hero .progress-track {
+  background: color-mix(in srgb, var(--p-background) 22%, transparent);
+}
+
+.progress-footer {
+  display: flex;
+  font-size: var(--text-sm);
+  justify-content: space-between;
+}
+
+.progress-hero .progress-footer {
+  opacity: 0.85;
+}
+
+/* Календар: седмиците от понеделник. */
+.calendar {
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: var(--space-2);
+  table-layout: fixed;
+  text-align: center;
+  width: 100%;
+}
+
+.calendar th {
+  color: var(--p-muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  padding: var(--space-1) 0;
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: календарът и таблицата са различни елементи. */
+.calendar td {
+  border-radius: var(--radius-sm);
+  height: 32px;
+}
+
+.calendar .calendar-marked {
+  background: var(--p-primary);
+  color: var(--p-primary-foreground);
+  font-weight: 700;
+}
+
+.calendar .calendar-today {
+  outline: 2px solid var(--p-foreground);
+  outline-offset: -2px;
+}
+
+/* Широк панел: повече въздух, числата на един ред и две колони за съдържанието. */
+@container panel (min-width: 640px) {
+  .nums {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  /* В тясното колоните са една под друга, в широкото са една до друга. */
+  .two {
+    align-items: start;
+    display: grid;
+    gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 720px) {
+  .panel {
+    padding: var(--space-8);
+  }
+}

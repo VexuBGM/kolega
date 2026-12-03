@@ -1,0 +1,38 @@
+{
+  "name": "kolega",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @kolega/server --filter @kolega/web dev",
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm e2e",
+    "typecheck": "pnpm -r typecheck && tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "build": "pnpm -r build",
+    "e2e": "playwright test",
+    "test:docling": "KOLEGA_DOCLING_TEST_URL=${KOLEGA_DOCLING_TEST_URL:-http://localhost:5001} vitest run --project server --testTimeout=600000 docling.live",
+    "docker:smoke": "playwright test -c playwright.docker.config.ts",
+    "eval": "pnpm --filter @kolega/server eval",
+    "test:search": "pnpm --filter @kolega/server test:search",
+    "check:model": "pnpm --filter @kolega/server check:model"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@playwright/test": "1.63.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^24.19.4",
+    "@vitejs/plugin-react": "^6.3.0",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  }
+}
