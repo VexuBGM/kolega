@@ -666,6 +666,36 @@ describe("документи на колега", () => {
     ]);
   });
 
+  it("колегата отиде в кошчето, докато въпросът „Замени“ стои в чата: KOLEGA пита на кой друг колега", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app, documents } = appWith();
+    await readyPlan(app, documents);
+    await uploaded(app, "plan.pdf", makeTextPdf(["Нов план."]), coachId);
+    await trashModule(database.db, { ownerId: LOCAL_OWNER, moduleId: coachId }, now);
+
+    const reply = await send(app, t.documents.replace);
+
+    expect(reply).toMatchObject({
+      text: t.documents.whichColleague("plan.pdf", null),
+      choices: ["Финанси"],
+    });
+    expect((await send(app, "Финанси")).text).toBe(t.documents.received("plan.pdf"));
+  });
+
+  it("избраният колега отиде в кошчето преди избора: KOLEGA пита пак с останалите", async () => {
+    await loadModuleSpec(database.db, { ownerId: LOCAL_OWNER, markdown: FINANCES });
+    const { app } = appWith();
+    await uploaded(app, "smetki.pdf", makeTextPdf(["Ток 80 лв."]), null);
+    await trashModule(database.db, { ownerId: LOCAL_OWNER, moduleId: coachId }, now);
+
+    const reply = await send(app, "Треньор");
+
+    expect(reply).toMatchObject({
+      text: t.documents.whichColleague("smetki.pdf", null),
+      choices: ["Финанси"],
+    });
+  });
+
   it("чакащ документ, а колеги вече няма: KOLEGA казва това и документът се маха", async () => {
     const { app } = appWith();
     await uploaded(app, "plan.pdf", makeTextPdf(["План."]), null);

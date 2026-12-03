@@ -192,12 +192,15 @@ export function createDocumentService(deps: DocumentDeps) {
     return message;
   }
 
-  /** Отговорът на един въпрос за документ. `null`: съобщението не е такъв отговор. */
+  /**
+   * Отговорът на един въпрос за документ. `null`: съобщението не е такъв отговор.
+   * Колегата от въпроса е в кошчето: въпросът се задава пак с колегите, които ги има (#189).
+   */
   async function answerOne(
     ownerId: string,
     text: string,
     chat: string | null,
-  ): Promise<ChatMessage | null> {
+  ): Promise<ChatMessage[] | null> {
     const pending = await awaiting(ownerId, chat);
     if (!pending) {
       return null;
@@ -214,15 +217,17 @@ export function createDocumentService(deps: DocumentDeps) {
 
     if (pending.moduleId === null) {
       const entry = (await listCatalogue(db, ownerId)).find((item) => item.name === text);
-      return entry ? give(pending, { id: entry.moduleId, name: entry.name }) : null;
+      return entry
+        ? [await give(pending, { id: entry.moduleId, name: entry.name })]
+        : askAgain(ownerId, chat);
     }
     const colleague = await colleagueOf(ownerId, pending.moduleId);
     if (!colleague) {
-      return null;
+      return askAgain(ownerId, chat);
     }
     if (text === t.documents.keepOld) {
       await discard(pending);
-      return say(pending, t.documents.keptOld(pending.name), colleague);
+      return [await say(pending, t.documents.keptOld(pending.name), colleague)];
     }
     if (text !== t.documents.replace) {
       return null;
@@ -233,7 +238,7 @@ export function createDocumentService(deps: DocumentDeps) {
     const started = await update(pending.id, { status: "processing", replaces: null });
     const message = await say(pending, t.documents.replaced(pending.name), colleague);
     process(started, colleague);
-    return message;
+    return [message];
   }
 
   /**
@@ -401,13 +406,14 @@ export function createDocumentService(deps: DocumentDeps) {
       text: string,
       chat: string | null = null,
     ): Promise<ChatMessage[] | null> {
-      const reply = await answerOne(ownerId, text, chat);
-      if (!reply) {
+      const said = await answerOne(ownerId, text, chat);
+      const reply = said?.at(-1);
+      if (!said || !reply) {
         return null;
       }
       // Ако и друг документ чака избор, въпросът за него идва веднага след отговора (#188).
       // Докато този още чака „Замени“ или „Остави стария“, следващият не се пита.
-      return reply.choices ? [reply] : [reply, ...(await askAgain(ownerId, chat))];
+      return reply.choices ? said : [...said, ...(await askAgain(ownerId, chat))];
     },
 
     askAgain,
