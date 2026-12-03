@@ -15,7 +15,13 @@ async function run(env: Record<string, string>, answers: FakeReply[]) {
     config: loadConfig(env),
     env,
     // KOLEGA и строителят са на един и същ модел, затова отговорите са в една опашка.
-    providers: { anthropic: createFakeProvider({ "claude-sonnet-5-5": answers }, { calls }) },
+    // Пишещият кода е на друг: панелът се строи веднага след резюмето.
+    providers: {
+      anthropic: createFakeProvider(
+        { "claude-sonnet-5-5": answers, "claude-opus-5-5": [PANEL] },
+        { calls },
+      ),
+    },
     ledger: memoryLedger([]),
     now: () => now,
     log: (line) => lines.push(line),
@@ -32,6 +38,13 @@ const spec = {
   instructions: "Записвай разходите в левове.",
   panel: "Сборът за месеца.",
 };
+const PANEL = [
+  "```tsx",
+  "export default function Panel() {",
+  "  return <p>Финанси</p>;",
+  "}",
+  "```",
+].join(String.fromCharCode(10));
 const untilDetail: FakeReply[] = [
   "Да ти направя ли колега за разходите?",
   call(BUILD_TOOL, { request: "Колега за разходите.", name: "Финанси" }),
@@ -46,7 +59,8 @@ describe("pnpm eval: строителят с „ти реши“", () => {
     ]);
 
     expect(result.status).toBe("passed");
-    expect(calls).toHaveLength(4);
+    // Четири извиквания за разговора и едно за кода на панела.
+    expect(calls).toHaveLength(5);
     expect(result.costUsd).toBeGreaterThan(0);
   });
 

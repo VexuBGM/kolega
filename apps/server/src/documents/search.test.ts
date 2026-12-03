@@ -406,10 +406,9 @@ describe("търсене в големи документи", () => {
     // Строителят вижда документа, докато пише.
     const summary = await send(app, "Ето програмата, ползвай я.");
     expect(systemOf(calls.builder[0])).toContain("дроби, проценти и уравнения");
-    expect(summary.choices).toEqual([t.builder.accept, t.builder.fix]);
-
-    // След резюмето е прегледът на панела (#63), а колегата се включва след него.
-    expect((await send(app, t.builder.accept)).text).toBe(t.builder.panelReady);
+    // Резюмето идва с прегледа на панела, а колегата се включва след „Да“.
+    expect(summary.choices).toEqual([t.builder.accept, t.builder.fix, t.builder.change.cancel]);
+    expect(summary.text.endsWith(t.builder.panelReady)).toBe(true);
     const done = await send(app, t.builder.accept);
     expect(done.text).toContain("Учител");
     const [row] = await database.db

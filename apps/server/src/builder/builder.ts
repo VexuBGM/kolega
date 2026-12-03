@@ -7,7 +7,7 @@ import { RETURN_TOOL, returnTool } from "../chat/colleagues.ts";
 import { loadVoice } from "../chat/kolega.ts";
 import type { ReplyDetails } from "../chat/store.ts";
 import type { Db } from "../db/client.ts";
-import { builds, chatMessages, documents, type SpecDraft } from "../db/schema.ts";
+import { builds, chatMessages, documents, modules, type SpecDraft } from "../db/schema.ts";
 import { documentContext, withDocuments } from "../documents/context.ts";
 import type { Embedder } from "../documents/embeddings.ts";
 import { documentTools } from "../documents/search.ts";
@@ -27,7 +27,8 @@ import {
   dropRemovedFields,
   REVERT_TOOL,
 } from "./change.ts";
-import { BUILD_TOOL, BUILDER, FINISH_TOOL, RESUME_TOOL, UPDATE_TOOL } from "./names.ts";
+import { conversationText } from "./conversation.ts";
+import { BUILD_TOOL, BUILDER, FINISH_TOOL, PANEL_TOOL, RESUME_TOOL, UPDATE_TOOL } from "./names.ts";
 import { generatePanel } from "./panel.ts";
 
 export type Build = typeof builds.$inferSelect;
@@ -71,13 +72,31 @@ export function withoutBuilds(history: ChatMessage[]): ChatMessage[] {
 
 /** Последното недовършено строене на собственика. */
 export async function openBuild(db: Db, ownerId: string): Promise<Build | undefined> {
-  const [row] = await db
-    .select()
-    .from(builds)
-    .where(and(eq(builds.ownerId, ownerId), notInArray(builds.state, ["done", "cancelled"])))
-    .orderBy(desc(builds.id))
-    .limit(1);
-  return row;
+  while (true) {
+    const [row] = await db
+      .select()
+      .from(builds)
+      .where(and(eq(builds.ownerId, ownerId), notInArray(builds.state, ["done", "cancelled"])))
+      .orderBy(desc(builds.id))
+      .limit(1);
+    if (!row || !(await isStale(db, row))) {
+      return row;
+    }
+    // Остаряла чернова се изхвърля: иначе връща махнатото от по-новите версии.
+    await saveBuild(db, row.id, { state: "cancelled" });
+  }
+}
+
+/** Чернова за промяна е остаряла, щом колегата вече е с друга версия от тази, от която е тръгнала. */
+async function isStale(db: Db, build: Build): Promise<boolean> {
+  if (build.moduleId === null || build.baseVersion === null) {
+    return false;
+  }
+  const [module] = await db
+    .select({ version: modules.currentVersion })
+    .from(modules)
+    .where(eq(modules.id, build.moduleId));
+  return module !== undefined && module.version !== build.baseVersion;
 }
 
 /**
@@ -171,7 +190,12 @@ export async function afterKolega(
     }
     return {
       text: last.text,
-      details: { buildId: build.id, ...(last.choices ? { choices: last.choices } : {}) },
+      details: {
+        buildId: build.id,
+        ...(last.choices ? { choices: last.choices } : {}),
+        // Без прегледа съобщението казва „Ето панела“, а панел няма.
+        ...(last.panelPreview ? { panelPreview: last.panelPreview } : {}),
+      },
     };
   }
   return undefined;
@@ -262,9 +286,9 @@ async function baseOf(ctx: BuilderContext, build: Build) {
   return findVersion(ctx.db, scope, build.baseVersion);
 }
 
-/** Бутоните под резюмето и прегледа. При промяна има и „Откажи“. */
-function choicesFor(build: Build, choices: string[]): string[] {
-  return build.moduleId === null ? choices : [...choices, t.builder.change.cancel];
+/** Бутоните под прегледа: винаги има и „Откажи“. */
+function choicesFor(choices: string[]): string[] {
+  return [...choices, t.builder.change.cancel];
 }
 
 /** Отговорът на въпроса дали да се върне предишната версия. Друго съобщение я отказва тихо. */
@@ -332,20 +356,23 @@ export async function continueBuild(
   if (build.revertTo !== null) {
     return answerRevert(ctx, build, last, offered);
   }
-  // Отказана промяна не оставя нова версия (#64).
-  if (build.moduleId !== null && offered(t.builder.change.cancel)) {
+  // Отказана промяна не оставя нова версия (#64), а отказан нов колега не влиза в каталога.
+  if (offered(t.builder.change.cancel)) {
     await tag(ctx, last, build);
     build.state = "cancelled";
     await saveBuild(ctx.db, build.id, { state: "cancelled" });
-    return {
-      text: t.builder.change.cancelled,
-      details: { colleague: await changedColleague(ctx, build) },
-    };
+    return build.moduleId === null
+      ? { text: t.builder.cancelled, details: { colleague: null } }
+      : {
+          text: t.builder.change.cancelled,
+          details: { colleague: await changedColleague(ctx, build) },
+        };
   }
-  if (sameChoices(previous?.choices, choicesFor(build, [t.builder.accept, t.builder.fix]))) {
+  // Резюмето и прегледът на панела идват заедно: едно „Да“ включва колегата.
+  if (panelStage && sameChoices(previous?.choices, choicesFor([t.builder.accept, t.builder.fix]))) {
     if (answer === normalized(t.builder.accept)) {
       await tag(ctx, last, build);
-      return panelStage ? accept(ctx, build, true) : writePanel(ctx, build);
+      return accept(ctx, build, true);
     }
     if (answer === normalized(t.builder.fix)) {
       await tag(ctx, last, build);
@@ -354,7 +381,7 @@ export async function continueBuild(
   }
   if (
     panelStage &&
-    sameChoices(previous?.choices, choicesFor(build, [t.builder.withoutPanel, t.builder.fix]))
+    sameChoices(previous?.choices, choicesFor([t.builder.withoutPanel, t.builder.fix]))
   ) {
     if (answer === normalized(t.builder.withoutPanel)) {
       await tag(ctx, last, build);
@@ -364,11 +391,6 @@ export async function continueBuild(
       await tag(ctx, last, build);
       return { text: t.builder.whatToFix, details: { buildId: build.id } };
     }
-  }
-  // „Поправи“ при панела: казаното с думи отива при пишещия кода, а не при строителя.
-  if (panelStage && previous?.text === t.builder.whatToFix) {
-    await tag(ctx, last, build);
-    return writePanel(ctx, build, last.text);
   }
   if (build.detail === null && sameChoices(previous?.choices, t.builder.detailChoices)) {
     const index = t.builder.detailChoices.findIndex((choice) =>
@@ -403,24 +425,25 @@ async function tag(ctx: BuilderContext, message: ChatMessage, build: Build) {
 /**
  * Пише кода на панела от готовата спецификация и показва прегледа му. Ако кодът не
  * се събере и след всички опити, колегата може да се включи без панел, а черновата
- * на панела остава. С `wish` е „Поправи“: какво потребителят иска да се смени.
+ * на панела остава. `intro` е резюмето или разликата над прегледа. `shown` е панелът,
+ * който потребителят вече гледа, с желанието му: новият код тръгва от него.
  */
-async function writePanel(ctx: BuilderContext, build: Build, wish?: string): Promise<BuildReply> {
+async function writePanel(
+  ctx: BuilderContext,
+  build: Build,
+  options: { intro?: string; shown?: { source: string; wish: string } | undefined } = {},
+): Promise<BuildReply> {
   await ctx.emit({ type: "writer", colleague: BUILDER });
   await ctx.emit({ type: "text-delta", text: t.builder.buildingPanel });
   // Промяна на готов колега: новият панел тръгва от кода на текущия със заявката (#64).
-  const base = wish === undefined ? (await baseOf(ctx, build))?.panelSource : null;
+  const base = options.shown ? null : (await baseOf(ctx, build))?.panelSource;
+  const withIntro = (text: string) => (options.intro ? `${options.intro}\n\n${text}` : text);
   const generated = await generatePanel({
     model: ctx.models.modelFor("codegen"),
     spec: renderModuleSpec(build.spec),
     catalog: await panelCatalog(),
     buildPanel: ctx.buildPanel,
-    change:
-      wish !== undefined && build.panelSource
-        ? { source: build.panelSource, wish }
-        : base
-          ? { source: base, wish: build.request }
-          : undefined,
+    change: options.shown ?? (base ? { source: base, wish: build.request } : undefined),
     onUsage: (usage) => ctx.onUsage?.("codegen", usage),
   });
   build.panelSource = generated.source;
@@ -431,25 +454,25 @@ async function writePanel(ctx: BuilderContext, build: Build, wish?: string): Pro
   });
   if (!generated.ok) {
     return {
-      text: t.builder.panelGaveUp,
+      text: withIntro(t.builder.panelGaveUp),
       details: {
         buildId: build.id,
-        choices: choicesFor(build, [t.builder.withoutPanel, t.builder.fix]),
+        choices: choicesFor([t.builder.withoutPanel, t.builder.fix]),
       },
     };
   }
   return {
-    text: t.builder.panelReady,
+    text: withIntro(build.moduleId === null ? t.builder.panelReady : t.builder.change.panelReady),
     details: {
       buildId: build.id,
-      choices: choicesFor(build, [t.builder.accept, t.builder.fix]),
+      choices: choicesFor([t.builder.accept, t.builder.fix]),
       panelPreview: await panelBuildKey(generated.source),
     },
   };
 }
 
 /**
- * „Изглежда добре“: колегата влиза в каталога, а KOLEGA получава само кратко резюме.
+ * „Да“: колегата влиза в каталога, а KOLEGA получава само кратко резюме.
  * Спецификацията и кодът на панела са една версия на колегата.
  */
 async function accept(ctx: BuilderContext, build: Build, withPanel: boolean): Promise<BuildReply> {
@@ -514,6 +537,11 @@ const updateInput = z.strictObject({
   proposed: z.array(z.enum(PARTS)).optional(),
 });
 
+const panelInput = z.strictObject({
+  wish: z.string().trim().min(1).max(1000),
+  panel: z.string().trim().min(1).max(2000).optional(),
+});
+
 /** Строителят в отделен контекст: неговите инструкции, черновата и само разговорът за строенето. */
 async function runBuilder(
   ctx: BuilderContext,
@@ -532,6 +560,12 @@ async function runBuilder(
   const rounds = base ? 1 : build.detail === null ? ROUNDS.medium : ROUNDS[build.detail];
   let failures = 0;
   let gaveUp = false;
+  // Потребителят вече гледа прегледа на панела: желание само за панела не минава пак през резюмето.
+  const shownSource = build.panelSource;
+  const panelShown = shownSource !== null;
+  /** Панелът, който потребителят гледа, с това, което иска да се смени. */
+  const shown = (wish: string) =>
+    shownSource === null ? undefined : { source: shownSource, wish };
 
   const tools: Record<string, AgentTool> = {
     [UPDATE_TOOL]: {
@@ -583,13 +617,38 @@ async function runBuilder(
     },
     [RETURN_TOOL]: returnTool(),
   };
+  if (panelShown) {
+    tools[PANEL_TOOL] = {
+      description: t.builder.panelTool,
+      inputSchema: panelInput,
+      final: true,
+      execute: async (input: z.infer<typeof panelInput>) => {
+        if (build.panelSource === null) {
+          throw new Error(t.builder.panelStale);
+        }
+        if (input.panel !== undefined) {
+          build.spec = { ...build.spec, panel: input.panel };
+          await saveBuild(ctx.db, build.id, { spec: build.spec });
+        }
+        return { ok: true };
+      },
+    };
+  }
 
+  // Целият разговор с KOLEGA и колегите: без него строителят не знае какво е искано и отказано.
+  const conversation = await conversationText({
+    messages: withoutBuilds(ctx.history).filter((message) => message.id !== last.id),
+    model: ctx.models.modelFor("builder"),
+    onUsage: (usage) => ctx.onUsage?.("builder", usage),
+  });
+  const request = before
+    ? t.builder.change.requestMessage(before.name, build.request)
+    : t.builder.requestMessage(build.request);
   const messages: ModelMessage[] = [
     {
       role: "user",
-      content: before
-        ? t.builder.change.requestMessage(before.name, build.request)
-        : t.builder.requestMessage(build.request),
+      content:
+        conversation === "" ? request : t.builder.conversation.message(conversation, request),
     },
     ...transcript.map((message) => ({ role: message.role, content: message.text })),
   ];
@@ -605,6 +664,7 @@ async function runBuilder(
   let announced = false;
   const reply = await runAgent({
     model: ctx.models.modelFor("builder"),
+    label: "builder",
     instructions: withDocuments(
       t.builder.instructions({
         voice: await loadVoice(ctx.db, ctx.ownerId),
@@ -618,6 +678,7 @@ async function runBuilder(
         spec: JSON.stringify(build.spec, null, 2),
         proposed: build.proposed,
         change: before?.name,
+        panelShown,
       }),
       given.text,
     ),
@@ -640,21 +701,30 @@ async function runBuilder(
   if (gaveUp) {
     return { text: t.builder.gaveUp, details: { buildId: build.id } };
   }
-  if (reply.final?.toolName === FINISH_TOOL && before && changeScope) {
-    // При промяна потребителят вижда само разликата.
-    const after = parseModuleSpec(renderModuleSpec(build.spec));
-    return {
-      text: await diffText(ctx.db, changeScope, before, after),
-      details: { buildId: build.id, choices: choicesFor(build, [t.builder.accept, t.builder.fix]) },
-    };
+  if (reply.final?.toolName === PANEL_TOOL) {
+    const { wish } = reply.final.input as z.infer<typeof panelInput>;
+    return writePanel(ctx, build, { shown: shown(wish) });
   }
   if (reply.final?.toolName === FINISH_TOOL) {
-    return {
-      text: summary(parseModuleSpec(renderModuleSpec(build.spec)), build.proposed),
-      details: { buildId: build.id, choices: [t.builder.accept, t.builder.fix] },
-    };
+    // Строи се веднага: потребителят вижда резюмето (при промяна само разликата) и прегледа заедно.
+    const after = parseModuleSpec(renderModuleSpec(build.spec));
+    const intro =
+      before && changeScope
+        ? await diffText(ctx.db, changeScope, before, after)
+        : summary(after, build.proposed);
+    return writePanel(ctx, build, { intro, shown: shown(last.text) });
   }
-  return { text: reply.text, details: { buildId: build.id } };
+  // Прегледът още чака отговор: бутоните остават и под обикновен отговор на строителя.
+  const waiting =
+    build.panelSource === null
+      ? {}
+      : {
+          choices: choicesFor([
+            build.panelHtml === null ? t.builder.withoutPanel : t.builder.accept,
+            t.builder.fix,
+          ]),
+        };
+  return { text: reply.text, details: { buildId: build.id, ...waiting } };
 }
 
 /** Проверката със Zod на цялата спецификация. Връща грешката с думи или нищо. */

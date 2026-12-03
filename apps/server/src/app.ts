@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { buildRoutes } from "./builder/preview.ts";
 import { chatRoutes } from "./chat/routes.ts";
 import { type Db, pingDatabase } from "./db/client.ts";
+import { debugRoutes } from "./debug/routes.ts";
 import { documentRoutes } from "./documents/routes.ts";
 import type { DocumentService } from "./documents/service.ts";
 import { memoryRoutes } from "./memory/routes.ts";
@@ -23,6 +24,8 @@ export function createApp(deps: {
   now?: () => Date;
   webDir?: string;
   documents?: DocumentService;
+  /** Адресът за дебъг на чата. Само за разработка: показва всичко на собственика. */
+  debug?: boolean;
 }) {
   const app = new Hono();
   // Без подаден слой моделите са началните и без ключ: чатът отговаря с грешка, не пада.
@@ -56,6 +59,9 @@ export function createApp(deps: {
     }),
   );
   app.route("/api/builds", buildRoutes({ db: deps.db, now }));
+  if (deps.debug) {
+    app.route("/api/debug", debugRoutes({ db: deps.db }));
+  }
   app.route("/api/memory", memoryRoutes({ db: deps.db }));
   app.route(
     "/api/modules",

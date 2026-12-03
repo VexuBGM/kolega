@@ -1,7 +1,7 @@
 import { formatDate, formatNumber } from "./format.ts";
 
 export type TableColumn = {
-  /** Името на полето в реда, например „километри“. */
+  /** Името на полето в реда, например „сума“. */
   field: string;
   label: string;
   /**

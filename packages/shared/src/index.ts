@@ -14,6 +14,12 @@ export const MODEL_ROLES = ["kolega", "colleague", "builder", "codegen"] as cons
 
 export type ModelRole = (typeof MODEL_ROLES)[number];
 
+/**
+ * Id-то на строителя в чата. Строителят не е модул и няма свой екран, затова приложението
+ * не води при него, когато той отговаря.
+ */
+export const BUILDER_ID = "builder";
+
 export type * from "./chat.ts";
 export * from "./documents.ts";
 export type * from "./memory.ts";

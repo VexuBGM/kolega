@@ -57,7 +57,11 @@ describe("описанието на каталога за строителя", (
       expect(description?.replace(name, "").trim().length, name).toBeGreaterThan(20);
       expect(section, name).toContain(`export type ${name}Props = {`);
 
-      const source = await readFile(join(blocksDir, `${name}.tsx`), "utf8");
+      // В Windows файловете може да са с CRLF: каталогът трябва да носи типовете и тогава.
+      const source = (await readFile(join(blocksDir, `${name}.tsx`), "utf8")).replaceAll(
+        "\r\n",
+        "\n",
+      );
       const props = /^export type \w+Props = \{[\s\S]*?^\};$/m.exec(source)?.[0];
       expect(props, name).toBeDefined();
       expect(section, name).toContain(props);
