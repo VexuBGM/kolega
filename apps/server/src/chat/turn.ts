@@ -23,7 +23,7 @@ import { modelsOf } from "../models/settings.ts";
 import { type CatalogueEntry, currentSpec, listCatalogue } from "../modules/store.ts";
 import { buildPanel, type PanelBuilder } from "../panel/build.ts";
 import { type AgentResult, type AgentTool, type AgentUsage, runAgent } from "./agent.ts";
-import { askInstructions, askTools, createAskChain } from "./ask.ts";
+import { ASK_MAX_STEPS, askInstructions, askTools, createAskChain } from "./ask.ts";
 import { recordTools } from "./colleague-tools.ts";
 import {
   calledByName,
@@ -166,6 +166,7 @@ export async function runTurn(
       instructions: agent.instructions,
       messages: toModelMessages(history, writer),
       tools: agent.tools,
+      maxSteps: ASK_MAX_STEPS,
       onTextDelta: (text) => {
         if (!announced) {
           announced = true;

@@ -254,14 +254,9 @@ describe("въпрос към колега", () => {
     const question = ask("Организатор", "Кога съм свободен?");
     const { app, calls } = appWith({
       colleague: [
+        ...Array.from({ length: MAX_ASKS }, () => [question, "Сряда."]).flat(),
         question,
-        "Сряда.",
-        question,
-        "Сряда.",
-        question,
-        "Сряда.",
-        question,
-        // Четвъртият не стига до Организатора: Треньорът отговаря с каквото има.
+        // Следващият не стига до Организатора: Треньорът отговаря с каквото има.
         "Свободен си в сряда.",
       ],
     });
@@ -271,9 +266,33 @@ describe("въпрос към колега", () => {
     expect(done(list)).toMatchObject({ text: "Свободен си в сряда." });
     expect(list.some((event) => event.type === "error")).toBe(false);
     expect(list.filter((event) => event.type === "asked")).toHaveLength(MAX_ASKS);
-    expect(calls.colleague).toHaveLength(8);
+    expect(calls.colleague).toHaveLength(2 * MAX_ASKS + 2);
     const last = toolResults(calls.colleague.at(-1)).at(-1);
     expect(last).toMatchObject({ type: "json", value: { stopped: true } });
+  });
+
+  it("новото съобщение на потребителя нулира брояча на въпросите", async () => {
+    await addOrganizer();
+    await activate(coachId);
+    const question = ask("Организатор", "Кога съм свободен?");
+    const { app, calls } = appWith({
+      colleague: [
+        ...Array.from({ length: MAX_ASKS }, () => [question, "Сряда."]).flat(),
+        "Свободен си в сряда.",
+        // Второто съобщение: същият колега пак може да бъде питан.
+        question,
+        "Сряда.",
+        "Пак в сряда.",
+      ],
+    });
+
+    await send(app, "кога да тренирам");
+    const second = await send(app, "а сега?");
+
+    expect(done(second)).toMatchObject({ text: "Пак в сряда." });
+    expect(second.filter((event) => event.type === "asked")).toHaveLength(1);
+    const last = toolResults(calls.colleague.at(-1)).at(-1);
+    expect(last).toMatchObject({ type: "json", value: { answer: "Сряда." } });
   });
 
   it("питаният може да пита друг колега и по веригата се вижда всеки въпрос", async () => {

@@ -18,8 +18,16 @@ import { colleagueInstructions, KOLEGA_NAME } from "./colleagues.ts";
 export const ASK_TOOL = "ask_colleague";
 /** С този tool се вижда за какво е друг колега и какви записи пази, без самите записи. */
 export const DESCRIBE_TOOL = "describe_colleague";
-/** Колко пъти един и същ колега може да бъде питан в един ход. Следващият въпрос се спира. */
-export const MAX_ASKS = 3;
+/**
+ * Колко пъти един и същ колега може да бъде питан в един ход. Следващият въпрос се спира.
+ * Ходът свършва с отговора, затова всяко ново съобщение на потребителя нулира брояча (#171).
+ */
+export const MAX_ASKS = 10;
+/**
+ * Стъпки на агента в разговор, в който може да пита колеги: всеки въпрос е една стъпка,
+ * затова границата е над MAX_ASKS с място за другите tools и за отговора.
+ */
+export const ASK_MAX_STEPS = MAX_ASKS + 6;
 
 /** Питаният само чете: писането в чужди данни е следващото парче. */
 const READ_TOOLS = new Set(["list_records", "list_goals"]);
@@ -163,6 +171,7 @@ async function answer(
     instructions,
     messages: [{ role: "user", content: question }],
     tools: { ...Object.fromEntries(own), ...askTools(chain, target) },
+    maxSteps: ASK_MAX_STEPS,
   });
   chain.onUsage?.("colleague", reply.usage);
   return reply.text.trim() || t.ask.noAnswer;
