@@ -1,8 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // Собствени портове, за да не пречат на вече пуснат `pnpm dev`.
-const serverPort = 3187;
-const webPort = 4187;
+// Друг worktree, който пуска e2e едновременно, ги сменя с E2E_SERVER_PORT и E2E_WEB_PORT (#83, #176).
+const serverPort = Number(process.env.E2E_SERVER_PORT ?? 3187);
+const webPort = Number(process.env.E2E_WEB_PORT ?? 4187);
 
 export default defineConfig({
   testDir: "e2e",
