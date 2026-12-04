@@ -57,6 +57,8 @@ export default defineConfig({
       // Текстът от документите се вади без Docling.
       KOLEGA_EXTRACTOR: "fake",
       KOLEGA_DOCUMENTS_DIR: ".data/e2e-documents",
+      // Тестовете делят един колега и викат входа за данните много пъти (#109).
+      KOLEGA_PANEL_REQUESTS_PER_MINUTE: "100000",
     },
   },
 });

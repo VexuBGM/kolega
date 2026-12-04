@@ -8,6 +8,7 @@ on:
       - "apps/server/src/documents/**"
       - "docker-compose.yml"
       - "docker/docling/**"
+      - "package.json"
       - ".github/workflows/docling.yml"
   workflow_dispatch:
 

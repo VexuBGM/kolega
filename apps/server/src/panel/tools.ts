@@ -9,6 +9,12 @@ import { bg } from "zod/locales";
 import { type DataEntry, DataError, openDataEntry } from "../data/entry.ts";
 import type { FieldIssue } from "../data/validate.ts";
 import type { Db } from "../db/client.ts";
+import {
+  PANEL_MAX_RECORD_BYTES,
+  PANEL_REQUESTS_PER_MINUTE,
+  type PanelLimiter,
+  recordBytes,
+} from "./limits.ts";
 
 /**
  * Действията на панела върху записите. Всяко минава през входа за данните на
@@ -60,15 +66,17 @@ const run: {
 
 type ErrorCode = Exclude<PanelToolErrorCode, "unavailable">;
 
-const STATUS: Record<ErrorCode, 400 | 404 | 422> = {
+const STATUS: Record<ErrorCode, 400 | 404 | 413 | 422 | 429> = {
   unknown_tool: 404,
   invalid_arguments: 400,
   invalid_query: 400,
   invalid_record: 422,
   not_found: 404,
+  rate_limited: 429,
+  too_large: 413,
 };
 
-export type PanelToolReply = { status: 200 | 400 | 404 | 422; body: PanelToolResponse };
+export type PanelToolReply = { status: 200 | 400 | 404 | 413 | 422 | 429; body: PanelToolResponse };
 
 function refuse(code: ErrorCode, message: string, issues: FieldIssue[] = []) {
   return { status: STATUS[code], body: { ok: false, error: { code, message, issues } } } as const;
@@ -86,7 +94,15 @@ export async function callPanelTool(
   db: Db,
   scope: { ownerId: string; moduleId: string },
   body: unknown,
+  limiter?: PanelLimiter,
 ): Promise<PanelToolReply> {
+  // Всяка заявка се брои, и лошата: цикълът с грешка не бива да минава през проверките безкрай.
+  if (limiter && !limiter.allow(`${scope.ownerId}:${scope.moduleId}`)) {
+    return refuse(
+      "rate_limited",
+      `Панелът вика твърде често: най-много ${PANEL_REQUESTS_PER_MINUTE} заявки в минута. Опитай пак след малко.`,
+    );
+  }
   const request = requestSchema.safeParse(body);
   if (!request.success) {
     return refuse("invalid_arguments", "Съобщението от панела е с грешна форма.");
@@ -103,6 +119,16 @@ export async function callPanelTool(
       "invalid_arguments",
       "Действието от панела е с грешни аргументи.",
       zodIssues(args.error),
+    );
+  }
+
+  if (
+    name === "records_add" &&
+    recordBytes(request.data.arguments.fields) > PANEL_MAX_RECORD_BYTES
+  ) {
+    return refuse(
+      "too_large",
+      `Записът е твърде голям: най-много ${PANEL_MAX_RECORD_BYTES / 1024} KB.`,
     );
   }
 
