@@ -73,7 +73,7 @@ export function DocumentViewer({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {document && (
-          <h2 className="break-words font-display font-semibold text-lg">{document.name}</h2>
+          <h1 className="break-words font-display font-semibold text-lg">{document.name}</h1>
         )}
         {notice && (
           <p role="status" className="mt-3 text-muted-foreground">
@@ -99,9 +99,9 @@ export function DocumentViewer({
                     : "mt-4 rounded-lg border border-border px-3 py-2"
                 }
               >
-                <h3 className="font-semibold text-muted-foreground text-xs">
+                <h2 className="font-semibold text-muted-foreground text-xs">
                   {t.documents.page(number)}
-                </h3>
+                </h2>
                 <p className="mt-2 whitespace-pre-wrap break-words">{text}</p>
               </section>
             );

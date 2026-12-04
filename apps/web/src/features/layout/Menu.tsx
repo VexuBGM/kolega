@@ -22,10 +22,11 @@ const MENU_WIDTH = 256;
 export const SETTINGS_PATH = "/nastroiki";
 
 /** Линкът към настройките: долу в менюто. */
-export function SettingsLink() {
+export function SettingsLink(props: { current?: boolean }) {
   return (
     <a
       href={SETTINGS_PATH}
+      aria-current={props.current ? "page" : undefined}
       className="rounded-lg px-2 font-semibold text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-2"
     >
       {t.settings.link}
@@ -95,6 +96,8 @@ export function MenuShell(props: {
   current?: string;
   /** Чий отделен чат е отворен. */
   currentChat?: string;
+  /** Отворени са настройките: нито един ред в менюто не е текущ. */
+  settings?: boolean;
   load?: () => Promise<ModuleSummary[]>;
   children: (menu: MenuControls) => ReactNode;
 }) {
@@ -141,7 +144,7 @@ export function MenuShell(props: {
     </button>
   );
 
-  const home = props.current === undefined && props.currentChat === undefined;
+  const home = props.current === undefined && props.currentChat === undefined && !props.settings;
 
   return (
     <div className="flex h-dvh">
@@ -189,7 +192,7 @@ export function MenuShell(props: {
           <ColleagueList load={load} current={props.current} currentChat={props.currentChat} />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-          <SettingsLink />
+          <SettingsLink current={props.settings} />
           <ThemeToggle />
         </div>
       </aside>

@@ -65,7 +65,7 @@ export function ModelSettings({ api = modelSettingsApi }: { api?: ModelSettingsA
 
   return (
     <>
-      <h3 className="font-semibold text-lg">{t.settings.models}</h3>
+      <h2 className="font-semibold text-lg">{t.settings.models}</h2>
       <p className="text-muted-foreground">{t.settings.modelsIntro}</p>
       {settings === null && failure !== "load" && (
         <p role="status" className="text-muted-foreground">
