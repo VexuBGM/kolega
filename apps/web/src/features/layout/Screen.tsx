@@ -60,24 +60,14 @@ function authorOf(message: ChatMessage): string {
   return message.colleague?.name ?? t.chat.kolegaName;
 }
 
-/**
- * Лентата долу: кой е казал последното съобщение и какво. Името е на истинския автор на
- * отговора (може да е друг колега, не само този на екрана). Твоето съобщение е с „Ти:“
- * отпред и с името на екрана (#198).
- */
-function lastLine(
-  last: ChatMessage | undefined,
-  owner: string,
-  loaded: boolean,
-): { who: string; text: string } {
+/** Последното съобщение за лентата. Авторът стои отпред, ако не е този, чийто е екранът. */
+function lastLine(last: ChatMessage | undefined, owner: string, loaded: boolean): string {
   if (!last) {
-    return { who: owner, text: loaded ? t.chat.placeholder : t.chat.loading };
+    return loaded ? t.chat.placeholder : t.chat.loading;
   }
+  const author = authorOf(last);
   const text = plainText(last.text);
-  if (last.role === "user") {
-    return { who: owner, text: `${t.layout.you}: ${text}` };
-  }
-  return { who: authorOf(last), text };
+  return author === owner ? text : `${author}: ${text}`;
 }
 
 /**
@@ -209,7 +199,6 @@ export function Screen(props: {
   }
 
   const name = colleague?.name ?? t.chat.kolegaName;
-  const line = lastLine(last, name, loaded);
 
   return (
     <MenuShell current={current} load={loadColleagues}>
@@ -228,12 +217,10 @@ export function Screen(props: {
               onClick={showChat}
               className="m-3 flex shrink-0 items-center gap-3 rounded-lg border bg-card px-4 py-3 text-left shadow-sm lg:hidden"
             >
-              <Avatar name={line.who} />
+              <Avatar name={name} />
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-muted-foreground text-xs">
-                  {line.who}
-                </span>
-                <span className="block truncate">{line.text}</span>
+                <span className="block font-semibold text-muted-foreground text-xs">{name}</span>
+                <span className="block truncate">{lastLine(last, name, loaded)}</span>
               </span>
               <span aria-hidden="true" className="shrink-0 font-semibold text-primary-text text-sm">
                 {t.layout.chat} ↑
