@@ -169,6 +169,21 @@ describe("разговорите в менюто (#210)", () => {
   });
 });
 
+describe("грешка при зареждането (#210)", () => {
+  it("менюто и списъкът казват, че разговорите не са дошли, а не че ги няма", async () => {
+    render(
+      <ConversationsScreen
+        chat={null}
+        loadColleagues={async () => modules}
+        loadConversations={() => Promise.reject(new Error("няма връзка"))}
+      />,
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(t.conversations.loadFailed);
+    expect(within(group("KOLEGA")).getByText(t.conversations.loadFailed)).toBeDefined();
+    expect(screen.queryByText(t.conversations.empty)).toBeNull();
+  });
+});
+
 describe("пълният списък (#210)", () => {
   it("показва заглавията и датите на разговорите на колегата, текущият е „Сега“", async () => {
     const { all } = sample();

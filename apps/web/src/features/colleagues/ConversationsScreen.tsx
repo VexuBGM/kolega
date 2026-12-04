@@ -51,7 +51,10 @@ export function ConversationsScreen(props: {
   return (
     <MenuShell settings load={props.loadColleagues} loadConversations={props.loadConversations}>
       {(menu) => {
-        const list = menu.conversations?.filter((item) => item.chat === chat) ?? null;
+        const failed = menu.conversations === "failed";
+        const list = Array.isArray(menu.conversations)
+          ? menu.conversations.filter((item) => item.chat === chat)
+          : null;
         return (
           <main className="flex min-h-0 flex-1 flex-col">
             <OfflineBanner />
@@ -63,8 +66,8 @@ export function ConversationsScreen(props: {
             <div className="min-h-0 flex-1 overflow-y-auto">
               <div className="mx-auto flex max-w-3xl flex-col p-3 lg:p-6">
                 {list === null && (
-                  <p role="status" className="p-2 text-muted-foreground">
-                    {t.conversations.loading}
+                  <p role={failed ? "alert" : "status"} className="p-2 text-muted-foreground">
+                    {failed ? t.conversations.loadFailed : t.conversations.loading}
                   </p>
                 )}
                 {list?.length === 0 && (

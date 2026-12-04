@@ -31,9 +31,12 @@ UPDATE "chat_messages" m SET "conversation_id" = (
 	WHERE c."owner_id" = m."owner_id" AND c."chat" = coalesce(m."chat_module_id", '')
 	GROUP BY s."after_message_id"
 );--> statement-breakpoint
-UPDATE "documents" d SET "conversation_id" = (
-	SELECT max(m."conversation_id") FROM "chat_messages" m
-	WHERE m."owner_id" = d."owner_id" AND coalesce(m."chat_module_id", '') = coalesce(d."chat", '') AND m."created_at" <= d."created_at"
+UPDATE "documents" d SET "conversation_id" = coalesce(
+	(SELECT m."conversation_id" FROM "chat_messages" m
+		WHERE m."owner_id" = d."owner_id" AND coalesce(m."chat_module_id", '') = coalesce(d."chat", '') AND m."created_at" >= d."created_at"
+		ORDER BY m."id" LIMIT 1),
+	(SELECT max(c."id") FROM "conversations" c
+		WHERE c."owner_id" = d."owner_id" AND c."chat" = coalesce(d."chat", ''))
 );--> statement-breakpoint
 ALTER TABLE "chat_messages" ALTER COLUMN "conversation_id" SET NOT NULL;--> statement-breakpoint
 CREATE INDEX "conversations_owner_chat_idx" ON "conversations" USING btree ("owner_id","chat","id");--> statement-breakpoint

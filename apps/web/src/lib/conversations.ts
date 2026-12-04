@@ -22,17 +22,21 @@ export function conversationsChanged() {
   window.dispatchEvent(new Event(CHANGED));
 }
 
-/** Разговорите, заредени наново при всяка промяна. Докато не са дошли: `null`. */
+/**
+ * Разговорите, заредени наново при всяка промяна. Докато не са дошли: `null`. Ако не са
+ * дошли заради грешка: `"failed"`.
+ */
 export function useConversations(
   load: () => Promise<ChatConversation[]> = fetchConversations,
-): ChatConversation[] | null {
-  const [list, setList] = useState<ChatConversation[] | null>(null);
+): ChatConversation[] | null | "failed" {
+  const [list, setList] = useState<ChatConversation[] | null | "failed">(null);
   useEffect(() => {
     let live = true;
     const reload = () => {
       load().then(
         (loaded) => live && setList(loaded),
-        () => live && setList((previous) => previous ?? []),
+        // Заредените преди остават; без тях списъкът казва, че не е дошъл.
+        () => live && setList((previous) => (Array.isArray(previous) ? previous : "failed")),
       );
     };
     reload();

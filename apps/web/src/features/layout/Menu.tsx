@@ -91,8 +91,8 @@ export type MenuControls = {
   button: ReactNode;
   /** Менюто е отворено до съдържанието (на лаптоп). */
   docked: boolean;
-  /** Разговорите във всички чатове (#210). Докато не са дошли: `null`. */
-  conversations: ChatConversation[] | null;
+  /** Разговорите във всички чатове (#210). Докато не са дошли: `null`; при грешка: `"failed"`. */
+  conversations: ChatConversation[] | null | "failed";
 };
 
 /**
@@ -115,7 +115,7 @@ export function MenuShell(props: {
 }) {
   const { load = fetchModules, loadConversations = fetchConversations } = props;
   const loaded = useConversations(loadConversations);
-  const conversations = loaded ?? [];
+  const conversations = Array.isArray(loaded) ? loaded : [];
   const expanded = useExpanded();
   const [closed, setClosed] = useState(readClosed);
   const [sheet, setSheet] = useState(false);
@@ -209,6 +209,7 @@ export function MenuShell(props: {
               chat={null}
               chatPath="/"
               conversations={conversations.filter((item) => item.chat === null)}
+              failed={loaded === "failed"}
               open={props.conversation}
               expanded={expanded.isOpen(KOLEGA_KEY)}
               onToggle={() => expanded.toggle(KOLEGA_KEY)}

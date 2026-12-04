@@ -16,7 +16,7 @@ import { and, desc, eq, isNotNull, isNull, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { openBuild } from "../builder/builder.ts";
 import { runAgent } from "../chat/agent.ts";
-import { addMessage, ensureConversation, listMessages } from "../chat/store.ts";
+import { addMessage, ensureConversation, findConversation, listMessages } from "../chat/store.ts";
 import type { Db } from "../db/client.ts";
 import { chatMessages, documents } from "../db/schema.ts";
 import { t } from "../i18n/bg.ts";
@@ -217,7 +217,12 @@ export function createDocumentService(deps: DocumentDeps) {
       },
     ): Promise<UploadResult> {
       const chat = input.chat ?? null;
-      const conversationId = input.conversation ?? (await ensureConversation(db, ownerId, chat));
+      // Само разговор на собственика от същия чат. Друг номер: текущият разговор.
+      const given =
+        input.conversation == null
+          ? undefined
+          : await findConversation(db, ownerId, chat, input.conversation);
+      const conversationId = given?.id ?? (await ensureConversation(db, ownerId, chat));
       const place = { ownerId, chat, conversationId };
       const refused = checkUpload(input.name, input.bytes);
       if (refused) {

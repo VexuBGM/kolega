@@ -22,10 +22,13 @@ function ClockIcon() {
 
 /** Отвореният разговор от списъка. Списъкът още не е дошъл или го няма в него: `undefined`. */
 export function findOpen(
-  conversations: ChatConversation[] | null,
+  conversations: ChatConversation[] | null | "failed",
   open: OpenConversation,
 ): ChatConversation | undefined {
-  return conversations?.find((item) =>
+  if (!Array.isArray(conversations)) {
+    return undefined;
+  }
+  return conversations.find((item) =>
     open.id === null ? item.chat === open.chat && item.current : item.id === open.id,
   );
 }

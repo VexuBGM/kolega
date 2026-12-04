@@ -117,6 +117,8 @@ export function ChatGroup(props: {
   onToggle: () => void;
   /** Описанието на колегата при посочване. */
   description?: string;
+  /** Разговорите не можаха да се заредят: не казваме, че ги няма. */
+  failed?: boolean;
 }) {
   const shown = props.conversations.slice(0, props.chat === null ? SHOWN.kolega : SHOWN.colleague);
   const isOpen = (item: ChatConversation) =>
@@ -172,7 +174,9 @@ export function ChatGroup(props: {
           )}
           {total === 0 && props.chat === null && (
             <li className={cn(sub, "hover:bg-transparent hover:text-muted-foreground")}>
-              <span className={subText}>{t.conversations.empty}</span>
+              <span className={subText}>
+                {props.failed ? t.conversations.loadFailed : t.conversations.empty}
+              </span>
             </li>
           )}
           {total > 0 && (
