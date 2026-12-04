@@ -1,5 +1,6 @@
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import { t } from "../i18n/bg.ts";
 import { REMEMBER_TOOL } from "../memory/agent-memory.ts";
 import type { ModelProvider } from "./layer.ts";
 
@@ -13,6 +14,38 @@ const usage = {
 };
 const stopped = { unified: "stop" as const, raw: undefined };
 const calledTools = { unified: "tool-calls" as const, raw: undefined };
+
+/** Колко думи от първото съобщение стават готовото заглавие на фалшивия модел. */
+const FAKE_TITLE_WORDS = 4;
+
+/** Извикването иска заглавие на разговор (#210). */
+function asksForTitle(options: StreamOptions): boolean {
+  const system = options.prompt.find((entry) => entry.role === "system");
+  return system?.role === "system" && system.content === t.conversation.titleInstructions;
+}
+
+/**
+ * Готовото заглавие на фалшивия модел (#210): първите думи от съобщението на потребителя,
+ * с главна буква. Не идва от опашката с отговори, затова тестовете не го задават.
+ */
+export function fakeTitle(userText: string): string {
+  const words = (userText.split("\n\n---")[0] ?? "")
+    .split(/\s+/)
+    .map((word) => word.replace(/[^\p{L}\p{N}-]/gu, ""))
+    .filter(Boolean)
+    .slice(0, FAKE_TITLE_WORDS);
+  const title = words.join(" ");
+  return title === "" ? "Разговор" : title.charAt(0).toUpperCase() + title.slice(1);
+}
+
+function titleAnswer(options: StreamOptions) {
+  return {
+    content: [{ type: "text" as const, text: fakeTitle(lastUserText(options)) }],
+    finishReason: stopped,
+    usage,
+    warnings: [],
+  };
+}
 
 /** Реже отговора на думи, за да идва на части като от истински модел. */
 function chunksOf(text: string): string[] {
@@ -106,6 +139,9 @@ export function createFakeProvider(
       provider: "fake",
       modelId,
       doGenerate: async (callOptions) => {
+        if (asksForTitle(callOptions)) {
+          return titleAnswer(callOptions);
+        }
         const answer = next(modelId, callOptions);
         if (typeof answer !== "string") {
           throw new Error("Фалшивият модел поддържа стъпки с tools само при streaming.");
@@ -179,6 +215,12 @@ export function createEchoProvider(options: { chunkDelayInMs: number }): ModelPr
     new MockLanguageModelV4({
       provider: "fake",
       modelId,
+      doGenerate: async (callOptions) => {
+        if (asksForTitle(callOptions)) {
+          return titleAnswer(callOptions);
+        }
+        throw new Error("Ехо моделът отговаря само на части (streaming).");
+      },
       doStream: async (callOptions) => {
         const text = lastUserText(callOptions);
         const fails = text.includes(ECHO_FAIL_MARK) && !failedOnce.has(text);

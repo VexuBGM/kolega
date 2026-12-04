@@ -15,6 +15,7 @@ import { ensureSampleModule, loadModuleSpec } from "../modules/store.ts";
 import { ASK_TOOL, DESCRIBE_TOOL } from "./ask.ts";
 import { HANDOFF_TOOL, RETURN_TOOL } from "./colleagues.ts";
 import { PROPOSE_TOOL } from "./proposals.ts";
+import { addMessage } from "./store.ts";
 
 /** Втори колега за тестовете: до Треньора, с друг тип запис и други инструкции. */
 const FINANCES = `---
@@ -114,10 +115,10 @@ describe("колега в чата", () => {
 
   /** Прави колегата активен: последният отговор в разговора е негов. */
   async function activate(moduleId: string) {
-    await database.db.insert(chatMessages).values([
-      { ownerId: LOCAL_OWNER, role: "user", text: "Здравей" },
-      { ownerId: LOCAL_OWNER, role: "assistant", text: "Здрасти, тук съм.", moduleId },
-    ]);
+    await addMessage(database.db, LOCAL_OWNER, "user", "Здравей");
+    await addMessage(database.db, LOCAL_OWNER, "assistant", "Здрасти, тук съм.", {
+      colleague: { id: moduleId, name: "" },
+    });
   }
 
   async function addFinances() {

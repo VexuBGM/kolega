@@ -15,6 +15,7 @@ import { ensureSampleModule, loadModuleSpec } from "../modules/store.ts";
 import { ASK_TOOL, DESCRIBE_TOOL, MAX_ASKS } from "./ask.ts";
 import { HANDOFF_TOOL, RETURN_TOOL } from "./colleagues.ts";
 import { PROPOSE_TOOL } from "./proposals.ts";
+import { addMessage } from "./store.ts";
 
 const ORGANIZER = `---
 name: Организатор
@@ -125,10 +126,10 @@ describe("въпрос към колега", () => {
   }
 
   async function activate(moduleId: string) {
-    await database.db.insert(chatMessages).values([
-      { ownerId: LOCAL_OWNER, role: "user", text: "Здравей" },
-      { ownerId: LOCAL_OWNER, role: "assistant", text: "Здрасти, тук съм.", moduleId },
-    ]);
+    await addMessage(database.db, LOCAL_OWNER, "user", "Здравей");
+    await addMessage(database.db, LOCAL_OWNER, "assistant", "Здрасти, тук съм.", {
+      colleague: { id: moduleId, name: "" },
+    });
   }
 
   async function add(markdown: string) {

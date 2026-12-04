@@ -1,8 +1,8 @@
-import type { ChatAsk, ChatColleague, ChatMessage } from "@kolega/shared";
-import { and, asc, eq, gt, isNull, max, sql } from "drizzle-orm";
+import type { ChatAsk, ChatColleague, ChatConversation, ChatMessage } from "@kolega/shared";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { BUILDER } from "../builder/names.ts";
 import type { Db } from "../db/client.ts";
-import { chatMessages, chatStarts, modules } from "../db/schema.ts";
+import { chatMessages, conversations, modules } from "../db/schema.ts";
 import { INTRO_MESSAGE } from "./kolega.ts";
 import { withProposals } from "./proposals.ts";
 
@@ -27,16 +27,136 @@ function toMessage(row: Row, colleagueName: string | null): ChatMessage {
   };
 }
 
-/** Ключът на чата в `chat_starts`: празен текст е главният чат. */
-const startKey = (chat: string | null) => chat ?? "";
+/** Ключът на чата в `conversations`: празен текст е главният чат. */
+const chatKey = (chat: string | null) => chat ?? "";
 
-/** Откъде започва текущият разговор в чата (#180). `null`: чатът не е започван наново. */
-async function startOf(db: Db, ownerId: string, chat: string | null): Promise<number | null> {
+type ConversationRow = typeof conversations.$inferSelect;
+
+/** Колко знака от първото съобщение стават временно заглавие. */
+const PREVIEW_LENGTH = 80;
+
+function toConversation(
+  row: ConversationRow,
+  preview: string | null,
+  current: boolean,
+): ChatConversation {
+  return {
+    id: row.id,
+    chat: row.chat === "" ? null : row.chat,
+    title: row.title,
+    preview: preview === null ? null : preview.replace(/\s+/g, " ").trim().slice(0, PREVIEW_LENGTH),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    current,
+  };
+}
+
+/** Текущият разговор на чата: последният му. Чатът още не е започван: `undefined`. */
+export async function currentConversation(
+  db: Db,
+  ownerId: string,
+  chat: string | null,
+): Promise<ConversationRow | undefined> {
   const [row] = await db
-    .select({ after: chatStarts.afterMessageId })
-    .from(chatStarts)
-    .where(and(eq(chatStarts.ownerId, ownerId), eq(chatStarts.chat, startKey(chat))));
-  return row?.after ?? null;
+    .select()
+    .from(conversations)
+    .where(and(eq(conversations.ownerId, ownerId), eq(conversations.chat, chatKey(chat))))
+    .orderBy(desc(conversations.id))
+    .limit(1);
+  return row;
+}
+
+/** Текущият разговор на чата. Ако чатът още не е започван, го започва. */
+export async function ensureConversation(
+  db: Db,
+  ownerId: string,
+  chat: string | null,
+): Promise<number> {
+  const found = await currentConversation(db, ownerId, chat);
+  if (found) {
+    return found.id;
+  }
+  return db.transaction(async (tx) => {
+    // Две едновременни първи съобщения не започват два разговора.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`conversation:${ownerId}:${chatKey(chat)}`}))`,
+    );
+    const again = await currentConversation(tx, ownerId, chat);
+    if (again) {
+      return again.id;
+    }
+    const [created] = await tx
+      .insert(conversations)
+      .values({ ownerId, chat: chatKey(chat) })
+      .returning({ id: conversations.id });
+    return (created as { id: number }).id;
+  });
+}
+
+/** Разговорът с този номер, ако е на собственика и е от този чат. */
+export async function findConversation(
+  db: Db,
+  ownerId: string,
+  chat: string | null,
+  id: number,
+): Promise<ConversationRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(conversations)
+    .where(
+      and(
+        eq(conversations.id, id),
+        eq(conversations.ownerId, ownerId),
+        eq(conversations.chat, chatKey(chat)),
+      ),
+    );
+  return row;
+}
+
+/** Началото на първото съобщение на потребителя в разговора. */
+const firstUserText = sql<string | null>`(
+  select "m"."text" from "chat_messages" "m"
+  where "m"."conversation_id" = "conversations"."id" and "m"."role" = 'user'
+  order by "m"."id" limit 1
+)`;
+
+/** Описанието на един разговор за приложението. */
+export async function describeConversation(
+  db: Db,
+  row: ConversationRow,
+): Promise<ChatConversation> {
+  const [found] = await db
+    .select({ preview: firstUserText })
+    .from(conversations)
+    .where(eq(conversations.id, row.id));
+  const current = await currentConversation(db, row.ownerId, row.chat === "" ? null : row.chat);
+  return toConversation(row, found?.preview ?? null, current?.id === row.id);
+}
+
+/**
+ * Разговорите на собственика във всички чатове, от последно писания към най-стария (#210).
+ * Влизат само разговорите, в които потребителят е писал: празен нов разговор и самото
+ * представяне на KOLEGA нямат какво да покажат.
+ */
+export async function listConversations(db: Db, ownerId: string): Promise<ChatConversation[]> {
+  const rows = await db
+    .select({ conversation: conversations, preview: firstUserText })
+    .from(conversations)
+    .where(eq(conversations.ownerId, ownerId))
+    .orderBy(desc(conversations.updatedAt), desc(conversations.id));
+  const latest = new Map<string, number>();
+  for (const { conversation } of rows) {
+    latest.set(conversation.chat, Math.max(latest.get(conversation.chat) ?? 0, conversation.id));
+  }
+  return rows
+    .filter((row) => row.preview !== null)
+    .map((row) =>
+      toConversation(
+        row.conversation,
+        row.preview,
+        latest.get(row.conversation.chat) === row.conversation.id,
+      ),
+    );
 }
 
 async function selectMessages(db: Db, ownerId: string, where: ReturnType<typeof and>) {
@@ -55,24 +175,21 @@ async function selectMessages(db: Db, ownerId: string, where: ReturnType<typeof 
 }
 
 /**
- * Текущият разговор на собственика по реда на писане, с името на колегата до всеки негов отговор.
- * `chat` е модулът на колега с отделния му чат (#67); без него е главният чат. Съобщенията
- * отпреди „Нов разговор“ (#180) не влизат.
+ * Един разговор на собственика по реда на писане, с името на колегата до всеки негов отговор.
+ * `chat` е модулът на колега с отделния му чат (#67); без него е главният чат. Без
+ * `conversation` е текущият разговор на чата (#210).
  */
 export async function listMessages(
   db: Db,
   ownerId: string,
   chat: string | null = null,
+  conversation?: number,
 ): Promise<ChatMessage[]> {
-  const after = await startOf(db, ownerId, chat);
-  return selectMessages(
-    db,
-    ownerId,
-    and(
-      chat === null ? isNull(chatMessages.chatModuleId) : eq(chatMessages.chatModuleId, chat),
-      after === null ? undefined : gt(chatMessages.id, after),
-    ),
-  );
+  const id = conversation ?? (await currentConversation(db, ownerId, chat))?.id;
+  if (id === undefined) {
+    return [];
+  }
+  return selectMessages(db, ownerId, eq(chatMessages.conversationId, id));
 }
 
 /**
@@ -84,22 +201,32 @@ export function listBuildMessages(db: Db, ownerId: string, buildId: number) {
 }
 
 /**
- * „Нов разговор“ (#180): чатът започва празен. Старите съобщения остават в базата, но вече
- * не се показват и не отиват към модела. Паметта, записите и черновите не се пипат.
+ * „Нов разговор“ (#180, #210): чатът продължава в нов, празен разговор. Старият остава и се
+ * отваря от менюто. Ако текущият разговор още е празен, той си остава текущ. Паметта,
+ * записите и черновите не се пипат.
  */
-export async function startNewChat(db: Db, ownerId: string, chat: string | null): Promise<void> {
-  const [last] = await db
-    .select({ id: max(chatMessages.id) })
-    .from(chatMessages)
-    .where(eq(chatMessages.ownerId, ownerId));
-  const after = last?.id ?? 0;
-  await db
-    .insert(chatStarts)
-    .values({ ownerId, chat: startKey(chat), afterMessageId: after })
-    .onConflictDoUpdate({
-      target: [chatStarts.ownerId, chatStarts.chat],
-      set: { afterMessageId: after, createdAt: new Date() },
-    });
+export async function startNewChat(db: Db, ownerId: string, chat: string | null): Promise<number> {
+  const current = await currentConversation(db, ownerId, chat);
+  if (current) {
+    const [any] = await db
+      .select({ id: chatMessages.id })
+      .from(chatMessages)
+      .where(eq(chatMessages.conversationId, current.id))
+      .limit(1);
+    if (!any) {
+      return current.id;
+    }
+  }
+  const [created] = await db
+    .insert(conversations)
+    .values({ ownerId, chat: chatKey(chat) })
+    .returning({ id: conversations.id });
+  return (created as { id: number }).id;
+}
+
+/** Записва заглавието на разговора от модела. */
+export async function setConversationTitle(db: Db, id: number, title: string): Promise<void> {
+  await db.update(conversations).set({ title }).where(eq(conversations.id, id));
 }
 
 /** Какво се знае за отговор освен текста: кой колега го е написал и какъв избор предлага. */
@@ -113,6 +240,8 @@ export type ReplyDetails = {
   buildId?: number;
   /** Под съобщението има преглед на панела от строенето: ключът на сборката му. */
   panelPreview?: string;
+  /** Разговорът, в който е съобщението (#210). Без него е текущият разговор на чата. */
+  conversation?: number;
 };
 
 export async function addMessage(
@@ -122,9 +251,12 @@ export async function addMessage(
   text: string,
   details: ReplyDetails = {},
 ): Promise<ChatMessage> {
+  const conversationId =
+    details.conversation ?? (await ensureConversation(db, ownerId, details.chat ?? null));
   const rows = await db
     .insert(chatMessages)
     .values({
+      conversationId,
       ownerId,
       role,
       text,
@@ -136,24 +268,31 @@ export async function addMessage(
       panelPreview: details.panelPreview ?? null,
     })
     .returning();
+  await db
+    .update(conversations)
+    .set({ updatedAt: new Date() })
+    .where(eq(conversations.id, conversationId));
   return toMessage(rows[0] as Row, details.colleague?.name ?? null);
 }
 
 /**
- * Разговорът за показване. При празна база първо записва представянето на KOLEGA,
- * точно веднъж: заключването пази от две едновременни първи отваряния.
+ * Разговорът за показване: този с номер `conversation` или текущият. Преди първия разговор
+ * в главния чат първо записва представянето на KOLEGA, точно веднъж: заключването пази от
+ * две едновременни първи отваряния.
  */
-export async function openChat(db: Db, ownerId: string): Promise<ChatMessage[]> {
-  const existing = await listMessages(db, ownerId);
+export async function openChat(
+  db: Db,
+  ownerId: string,
+  conversation?: number,
+): Promise<ChatMessage[]> {
   // След „Нов разговор“ чатът е празен: представянето е само за първото отваряне.
-  if (existing.length > 0 || (await startOf(db, ownerId, null)) !== null) {
-    return existing;
+  if (conversation !== undefined || (await currentConversation(db, ownerId, null))) {
+    return listMessages(db, ownerId, null, conversation);
   }
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`chat:${ownerId}`}))`);
-    const current = await listMessages(tx, ownerId);
-    if (current.length > 0 || (await startOf(tx, ownerId, null)) !== null) {
-      return current;
+    if (await currentConversation(tx, ownerId, null)) {
+      return listMessages(tx, ownerId);
     }
     return [await addMessage(tx, ownerId, "assistant", INTRO_MESSAGE)];
   });

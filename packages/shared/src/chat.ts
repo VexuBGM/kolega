@@ -61,9 +61,42 @@ export type ChatMessage = {
   createdAt: string;
 };
 
-/** Отговорът на `GET /api/chat`: целият разговор по реда на писане. */
+/**
+ * Един разговор в чат (#210). Всеки чат (главният и отделният чат на колега) има свои
+ * разговори, а „Нов разговор“ започва нов. Текущият е последният разговор на чата.
+ */
+export type ChatConversation = {
+  id: number;
+  /** Модулът на колега с отделен чат. `null` е главният чат с KOLEGA. */
+  chat: string | null;
+  /** Заглавието от модела след първия отговор. `null`, докато го няма. */
+  title: string | null;
+  /** Началото на първото съобщение на потребителя: показва се, докато няма заглавие. */
+  preview: string | null;
+  /** Кога е започнат, във формат ISO 8601. */
+  createdAt: string;
+  /** Кога е писано последно, във формат ISO 8601. */
+  updatedAt: string;
+  /** Това е текущият (последният) разговор на чата. */
+  current: boolean;
+};
+
+/**
+ * Отговорът на `GET /api/chat`: целият разговор по реда на писане. Без `?razgovor=` е
+ * текущият разговор на чата.
+ */
 export type ChatHistoryResponse = {
   messages: ChatMessage[];
+  /** Кой разговор е това. Няма го само ако в чата още не е писано. */
+  conversation?: ChatConversation;
+};
+
+/**
+ * Отговорът на `GET /api/chat/razgovori`: разговорите във всички чатове, в които потребителят
+ * е писал, от последно писания към най-стария.
+ */
+export type ChatConversationsResponse = {
+  conversations: ChatConversation[];
 };
 
 /** Тялото на `POST /api/chat/messages`. */

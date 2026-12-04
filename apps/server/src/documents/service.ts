@@ -16,7 +16,7 @@ import { and, desc, eq, isNotNull, isNull, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { openBuild } from "../builder/builder.ts";
 import { runAgent } from "../chat/agent.ts";
-import { addMessage, listMessages } from "../chat/store.ts";
+import { addMessage, ensureConversation, listMessages } from "../chat/store.ts";
 import type { Db } from "../db/client.ts";
 import { chatMessages, documents } from "../db/schema.ts";
 import { t } from "../i18n/bg.ts";
@@ -85,7 +85,7 @@ export function createDocumentService(deps: DocumentDeps) {
 
   /** Съобщение в чата, в който е даден документът: главният или отделният чат на колега. */
   async function say(
-    place: { ownerId: string; chat: string | null },
+    place: { ownerId: string; chat: string | null; conversationId: number | null },
     text: string,
     colleague: ChatColleague | null,
     choices?: string[],
@@ -93,6 +93,8 @@ export function createDocumentService(deps: DocumentDeps) {
     return addMessage(db, place.ownerId, "assistant", text, {
       colleague,
       chat: place.chat,
+      // Въпросите и отговорите за документа са в разговора, в който е качен (#210).
+      ...(place.conversationId === null ? {} : { conversation: place.conversationId }),
       ...(choices ? { choices } : {}),
     });
   }
@@ -210,9 +212,13 @@ export function createDocumentService(deps: DocumentDeps) {
         colleagueId: string | null;
         /** Отделният чат на колега, от който е качен. Там документът е само негов. */
         chat?: string | null;
+        /** Разговорът, в който е качен (#210). Без него е текущият разговор на чата. */
+        conversation?: number | null;
       },
     ): Promise<UploadResult> {
-      const place = { ownerId, chat: input.chat ?? null };
+      const chat = input.chat ?? null;
+      const conversationId = input.conversation ?? (await ensureConversation(db, ownerId, chat));
+      const place = { ownerId, chat, conversationId };
       const refused = checkUpload(input.name, input.bytes);
       if (refused) {
         return { ok: false, error: refused };
@@ -245,6 +251,7 @@ export function createDocumentService(deps: DocumentDeps) {
           sha256: createHash("sha256").update(input.bytes).digest("hex"),
           status: "awaiting",
           chat: place.chat,
+          conversationId,
           buildId,
         })
         .returning();
@@ -252,6 +259,7 @@ export function createDocumentService(deps: DocumentDeps) {
       const messages = [
         await addMessage(db, ownerId, "user", t.documents.attached(input.name), {
           chat: place.chat,
+          conversation: conversationId,
           ...(buildId === null ? {} : { buildId }),
         }),
       ];
@@ -298,7 +306,9 @@ export function createDocumentService(deps: DocumentDeps) {
       ownerId: string,
       text: string,
       chat: string | null = null,
+      conversation?: number,
     ): Promise<ChatMessage | null> {
+      const conversationId = conversation ?? (await ensureConversation(db, ownerId, chat));
       const [pending] = await db
         .select()
         .from(documents)
@@ -308,6 +318,8 @@ export function createDocumentService(deps: DocumentDeps) {
             eq(documents.status, "awaiting"),
             isNull(documents.deletedAt),
             chat === null ? isNull(documents.chat) : eq(documents.chat, chat),
+            // Въпросът за документа е в разговора, в който е качен (#210).
+            eq(documents.conversationId, conversationId),
           ),
         )
         .orderBy(desc(documents.createdAt))
@@ -316,7 +328,7 @@ export function createDocumentService(deps: DocumentDeps) {
         return null;
       }
       // Отговор е само избор от бутоните под последния въпрос.
-      const history = await listMessages(db, ownerId, chat);
+      const history = await listMessages(db, ownerId, chat, conversationId);
       const question = history.findLast((message) => message.role === "assistant");
       if (!question?.choices?.includes(text)) {
         return null;
@@ -433,6 +445,7 @@ export function createDocumentService(deps: DocumentDeps) {
     async processing(
       ownerId: string,
       chat: string | null = null,
+      conversation?: number,
     ): Promise<DocumentsProcessingResponse> {
       const rows = await db
         .select({ id: documents.id })
@@ -451,6 +464,8 @@ export function createDocumentService(deps: DocumentDeps) {
           and(
             eq(chatMessages.ownerId, ownerId),
             chat === null ? isNull(chatMessages.chatModuleId) : eq(chatMessages.chatModuleId, chat),
+            // Отвореният разговор (#210). Без него: всички разговори на чата.
+            conversation === undefined ? undefined : eq(chatMessages.conversationId, conversation),
           ),
         )
         .orderBy(desc(chatMessages.id))

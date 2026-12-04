@@ -32,6 +32,10 @@ export function documentRoutes(service: DocumentService) {
       bytes: new Uint8Array(await file.arrayBuffer()),
       colleagueId,
       chat: typeof body.chat === "string" && body.chat !== "" ? body.chat : null,
+      conversation:
+        typeof body.conversation === "string" && /^\d+$/.test(body.conversation)
+          ? Number(body.conversation)
+          : null,
     });
     if (!result.ok) {
       return c.json({ error: result.error }, result.error === "too-big" ? 413 : 400);
@@ -44,9 +48,16 @@ export function documentRoutes(service: DocumentService) {
     return listed ? c.json(listed) : c.json({ error: "not-found" }, 404);
   });
 
-  app.get("/processing", async (c) =>
-    c.json(await service.processing(ownerId, c.req.query("chat") || null)),
-  );
+  app.get("/processing", async (c) => {
+    const conversation = c.req.query("razgovor");
+    return c.json(
+      await service.processing(
+        ownerId,
+        c.req.query("chat") || null,
+        conversation && /^\d+$/.test(conversation) ? Number(conversation) : undefined,
+      ),
+    );
+  });
 
   app.get("/:id", async (c) => {
     const found = await service.get(ownerId, c.req.param("id"));

@@ -14,6 +14,7 @@ import { createModelLayer } from "../models/layer.ts";
 import { ensureSampleModule } from "../modules/store.ts";
 import { HANDOFF_TOOL } from "./colleagues.ts";
 import { INTRO_MESSAGE } from "./kolega.ts";
+import { addMessage } from "./store.ts";
 
 const TODAY = new Date(2026, 11, 3, 9, 0);
 const OLD = "Старото съобщение от вчера.";
@@ -202,9 +203,7 @@ describe("нов разговор", () => {
 
   it("нов опит няма какво да опита след нов разговор", async () => {
     const { app } = appWith({ kolega: [] });
-    await database.db
-      .insert(chatMessages)
-      .values({ ownerId: LOCAL_OWNER, role: "user", text: OLD });
+    await addMessage(database.db, LOCAL_OWNER, "user", OLD);
     await startNew(app, MAIN);
     const response = await app.request(`${MAIN}/retry`, { method: "POST" });
     expect(response.status).toBe(409);

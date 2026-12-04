@@ -17,6 +17,7 @@ import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fak
 import { createModelLayer } from "../models/layer.ts";
 import { loadModuleSpec } from "../modules/store.ts";
 import { decideProposal, PROPOSE_TOOL } from "./proposals.ts";
+import { addMessage } from "./store.ts";
 
 const TEACHER = `---
 name: Учител
@@ -81,10 +82,10 @@ describe("предложения между колегите", () => {
     teacherId = await add(TEACHER);
     organizerId = await add(ORGANIZER);
     // Учителят е активен: последният отговор е негов.
-    await database.db.insert(chatMessages).values([
-      { ownerId: LOCAL_OWNER, role: "user", text: "Здравей" },
-      { ownerId: LOCAL_OWNER, role: "assistant", text: "Здрасти, тук съм.", moduleId: teacherId },
-    ]);
+    await addMessage(database.db, LOCAL_OWNER, "user", "Здравей");
+    await addMessage(database.db, LOCAL_OWNER, "assistant", "Здрасти, тук съм.", {
+      colleague: { id: teacherId, name: "" },
+    });
   });
 
   afterEach(async () => {

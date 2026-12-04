@@ -6,7 +6,7 @@ import type { Db } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import {
   chatMessages,
-  chatStarts,
+  conversations,
   documents,
   memoryFacts,
   modules,
@@ -115,7 +115,7 @@ export async function purgeTrash(
     await tx
       .delete(chatMessages)
       .where(or(inArray(chatMessages.moduleId, ids), inArray(chatMessages.chatModuleId, ids)));
-    await tx.delete(chatStarts).where(inArray(chatStarts.chat, ids));
+    await tx.delete(conversations).where(inArray(conversations.chat, ids));
     await tx.delete(moduleVersions).where(inArray(moduleVersions.moduleId, ids));
     await tx.delete(modules).where(inArray(modules.id, ids));
     return ids.length;
