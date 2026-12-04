@@ -7,6 +7,30 @@ import type { ModelLayer } from "../models/layer.ts";
 import { modelsOf } from "../models/settings.ts";
 import { setConversationTitle } from "./store.ts";
 
+/** Заглавията, които още се правят. */
+const pending = new Set<Promise<void>>();
+
+/**
+ * Прави заглавието на заден план (#210): отговорът към браузъра не го чака. Менюто го взима,
+ * когато дойде.
+ */
+export function nameConversationLater(
+  deps: { db: Db; models: ModelLayer },
+  ownerId: string,
+  conversationId: number,
+): void {
+  const job = nameConversation(deps, ownerId, conversationId).catch(() => {});
+  pending.add(job);
+  void job.finally(() => pending.delete(job));
+}
+
+/** Чака заглавията, които още се правят. За тестовете и за спиране на сървъра. */
+export async function titlesIdle(): Promise<void> {
+  while (pending.size > 0) {
+    await Promise.all([...pending]);
+  }
+}
+
 /** Най-дългото заглавие, което се пази. */
 const TITLE_MAX = 60;
 /** Колко от съобщенията отиват към модела: за заглавие стига началото. */

@@ -25,7 +25,7 @@ import { createModelLayer } from "../models/layer.ts";
 import { ensureSampleModule, loadModuleSpec } from "../modules/store.ts";
 import { INTRO_MESSAGE } from "./kolega.ts";
 import { PROPOSE_TOOL } from "./proposals.ts";
-import { cleanTitle } from "./titles.ts";
+import { cleanTitle, titlesIdle } from "./titles.ts";
 
 const TODAY = new Date(2026, 11, 4, 9, 0);
 const MAIN = "/api/chat";
@@ -183,7 +183,10 @@ describe("разговори", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  function appWith(answers: { kolega?: FakeReply[]; colleague?: FakeReply[] }) {
+  function appWith(
+    answers: { kolega?: FakeReply[]; colleague?: FakeReply[] },
+    title?: (userText: string) => string | Promise<string>,
+  ) {
     const calls = { kolega: [] as FakeCall[], colleague: [] as FakeCall[] };
     const models = createModelLayer({
       models: {
@@ -192,7 +195,10 @@ describe("разговори", () => {
         colleague: { provider: "colleague", model: "colleague" },
       },
       providers: {
-        kolega: createFakeProvider({ kolega: answers.kolega ?? [] }, { calls: calls.kolega }),
+        kolega: createFakeProvider(
+          { kolega: answers.kolega ?? [] },
+          { calls: calls.kolega, ...(title ? { title } : {}) },
+        ),
         colleague: createFakeProvider(
           { colleague: answers.colleague ?? [] },
           { calls: calls.colleague },
@@ -243,6 +249,8 @@ describe("разговори", () => {
   }
 
   async function list(app: App) {
+    // Заглавията се правят на заден план: списъкът се чете, когато са готови.
+    await titlesIdle();
     const response = await app.request(`${MAIN}/razgovori`);
     expect(response.status).toBe(200);
     return ((await response.json()) as ChatConversationsResponse).conversations;
@@ -355,6 +363,26 @@ describe("разговори", () => {
     expect(item?.preview).toBe(text);
     // Заглавието не взима отговор от опашката на модела.
     expect(calls.kolega).toHaveLength(1);
+  });
+
+  it("отговорът свършва, без да чака заглавието, а то идва в списъка после", async () => {
+    let release: (title: string) => void = () => {};
+    const late = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    const { app } = appWith({ kolega: ["Готово."] }, () => late);
+    await open(app, MAIN);
+
+    // Потокът свършва, докато заглавието още чака модела.
+    const reply = await send(app, `${MAIN}/messages`, "Сметки за ток");
+    expect(reply.text).toBe("Готово.");
+    const waiting = await app.request(`${MAIN}/razgovori`);
+    const [before] = ((await waiting.json()) as ChatConversationsResponse).conversations;
+    expect(before).toMatchObject({ title: null, preview: "Сметки за ток" });
+
+    release("Сметките за ток");
+    const [after] = await list(app);
+    expect(after?.title).toBe("Сметките за ток");
   });
 
   it("без заглавие от модела остава началото на първото съобщение", async () => {

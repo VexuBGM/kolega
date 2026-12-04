@@ -23,29 +23,60 @@ export function conversationsChanged() {
 }
 
 /**
+ * След колко милисекунди списъкът се пита пак, докато нов разговор чака заглавието си (#210).
+ * Сървърът прави заглавието след отговора, без браузърът да го чака.
+ */
+export const TITLE_RETRY_MS = [1500, 4000, 10000];
+
+/** Колко скоро след последното писане разговор без заглавие още чака заглавие. */
+const TITLE_WAIT_MS = 60_000;
+
+/** Има разговор, писан току-що, който още е без заглавие. */
+function awaitsTitle(list: ChatConversation[], now = Date.now()): boolean {
+  return list.some(
+    (item) => item.title === null && now - new Date(item.updatedAt).getTime() < TITLE_WAIT_MS,
+  );
+}
+
+/**
  * Разговорите, заредени наново при всяка промяна. Докато не са дошли: `null`. Ако не са
- * дошли заради грешка: `"failed"`.
+ * дошли заради грешка: `"failed"`. Докато току-що писан разговор е без заглавие, списъкът се
+ * пита пак след `retryMs`, за да дойде заглавието.
  */
 export function useConversations(
   load: () => Promise<ChatConversation[]> = fetchConversations,
+  retryMs: number[] = TITLE_RETRY_MS,
 ): ChatConversation[] | null | "failed" {
   const [list, setList] = useState<ChatConversation[] | null | "failed">(null);
   useEffect(() => {
     let live = true;
-    const reload = () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const reload = (attempt = 0) => {
+      clearTimeout(timer);
       load().then(
-        (loaded) => live && setList(loaded),
+        (loaded) => {
+          if (!live) {
+            return;
+          }
+          setList(loaded);
+          const wait = retryMs[attempt];
+          if (wait !== undefined && awaitsTitle(loaded)) {
+            timer = setTimeout(() => reload(attempt + 1), wait);
+          }
+        },
         // Заредените преди остават; без тях списъкът казва, че не е дошъл.
         () => live && setList((previous) => (Array.isArray(previous) ? previous : "failed")),
       );
     };
+    const onChange = () => reload();
     reload();
-    window.addEventListener(CHANGED, reload);
+    window.addEventListener(CHANGED, onChange);
     return () => {
       live = false;
-      window.removeEventListener(CHANGED, reload);
+      clearTimeout(timer);
+      window.removeEventListener(CHANGED, onChange);
     };
-  }, [load]);
+  }, [load, retryMs]);
   return list;
 }
 

@@ -38,9 +38,12 @@ export function fakeTitle(userText: string): string {
   return title === "" ? "Разговор" : title.charAt(0).toUpperCase() + title.slice(1);
 }
 
-function titleAnswer(options: StreamOptions) {
+async function titleAnswer(
+  options: StreamOptions,
+  make: (userText: string) => string | Promise<string> = fakeTitle,
+) {
   return {
-    content: [{ type: "text" as const, text: fakeTitle(lastUserText(options)) }],
+    content: [{ type: "text" as const, text: await make(lastUserText(options)) }],
     finishReason: stopped,
     usage,
     warnings: [],
@@ -122,7 +125,11 @@ function streamOf(answer: FakeAnswer, chunkDelayInMs: number | null) {
  */
 export function createFakeProvider(
   answers: Record<string, FakeReply[]>,
-  options: { calls?: FakeCall[] } = {},
+  options: {
+    calls?: FakeCall[];
+    /** Друго готово заглавие (#210), например такова, което чака теста. По подразбиране `fakeTitle`. */
+    title?: (userText: string) => string | Promise<string>;
+  } = {},
 ): ModelProvider {
   const queues = new Map(Object.entries(answers).map(([id, list]) => [id, [...list]]));
 
@@ -140,7 +147,7 @@ export function createFakeProvider(
       modelId,
       doGenerate: async (callOptions) => {
         if (asksForTitle(callOptions)) {
-          return titleAnswer(callOptions);
+          return titleAnswer(callOptions, options.title);
         }
         const answer = next(modelId, callOptions);
         if (typeof answer !== "string") {

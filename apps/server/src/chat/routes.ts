@@ -25,7 +25,7 @@ import {
   openChat,
   startNewChat,
 } from "./store.ts";
-import { nameConversation } from "./titles.ts";
+import { nameConversationLater } from "./titles.ts";
 import { runTurn, type TurnDeps } from "./turn.ts";
 
 const sendRequest = z.object({ text: z.string().trim().min(1) });
@@ -85,8 +85,8 @@ export function chatRoutes(deps: TurnDeps & { documents?: DocumentService }) {
         );
         return;
       }
-      // Заглавието идва след отговора: потокът свършва, когато и то е записано.
-      await nameConversation(deps, ownerId, conversation);
+      // Заглавието се прави след отговора и не задържа потока: полето за писане се освобождава веднага.
+      nameConversationLater(deps, ownerId, conversation);
     });
   }
 

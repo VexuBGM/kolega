@@ -7,7 +7,7 @@ import { ConversationsScreen } from "@/features/colleagues/ConversationsScreen";
 import { t } from "@/i18n/bg";
 import type { ChatApi } from "@/lib/chat-api";
 import { createChatApi } from "@/lib/chat-api";
-import { conversationWhen } from "@/lib/conversations";
+import { conversationLabel, conversationWhen, useConversations } from "@/lib/conversations";
 import { MenuShell } from "./Menu";
 
 const modules: ModuleSummary[] = [
@@ -166,6 +166,39 @@ describe("разговорите в менюто (#210)", () => {
     });
     expect(link.getAttribute("href")).toBe("/kolegi/m-2/chat");
     expect(within(menu()).queryByText(t.conversations.all(0))).toBeNull();
+  });
+});
+
+/** Показва заглавията от списъка: така се вижда кога заглавието е дошло. */
+const RETRY = [5, 5, 5];
+function Titles(props: { load: () => Promise<ChatConversation[]> }) {
+  const list = useConversations(props.load, RETRY);
+  return (
+    <p data-testid="titles">{Array.isArray(list) ? list.map(conversationLabel).join("|") : ""}</p>
+  );
+}
+
+describe("заглавието идва след отговора (#210)", () => {
+  it("докато нов разговор е без заглавие, списъкът се пита пак и заглавието се появява", async () => {
+    const fresh = (title: string | null) => [
+      conversation(null, title, { preview: "Сметки за ток", updatedAt: new Date().toISOString() }),
+    ];
+    const load = vi
+      .fn<() => Promise<ChatConversation[]>>()
+      .mockResolvedValueOnce(fresh(null))
+      .mockResolvedValueOnce(fresh(null))
+      .mockResolvedValue(fresh("Сметките за ток"));
+    render(<Titles load={load} />);
+    await waitFor(() => expect(screen.getByTestId("titles").textContent).toBe("Сметките за ток"));
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it("стар разговор без заглавие не кара списъка да се пита пак", async () => {
+    const load = vi.fn(async () => [conversation(null, null, { preview: "Старо" })]);
+    render(<Titles load={load} />);
+    await waitFor(() => expect(screen.getByTestId("titles").textContent).toBe("Старо"));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(load).toHaveBeenCalledTimes(1);
   });
 });
 
