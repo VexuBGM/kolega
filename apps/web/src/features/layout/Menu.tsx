@@ -34,7 +34,7 @@ export function SettingsLink(props: { current?: boolean }) {
   );
 }
 
-function isWide(): boolean {
+export function isWide(): boolean {
   return (
     typeof window.matchMedia === "function" &&
     window.matchMedia(`(min-width: ${WIDE_FROM}px)`).matches

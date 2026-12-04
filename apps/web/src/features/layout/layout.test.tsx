@@ -181,6 +181,23 @@ describe("Screen: панелът отпред, чатът закачен (#72)",
     expect(bar.textContent).toContain(t.chat.kolegaName);
   });
 
+  it("на екрана на един колега лентата носи името на истинския автор на отговора (#198)", async () => {
+    const finance = { id: "m-2", name: "Финанси" };
+    render(
+      <Screen
+        colleague={trainer}
+        api={{ ...quietApi, load: async () => [message("assistant", "Лимитът е 400 лв.", finance)] }}
+        loadColleagues={async () => modules}
+      >
+        {() => null}
+      </Screen>,
+    );
+    const bar = screen.getByRole("button", { name: new RegExp(t.layout.openChat) });
+    await waitFor(() => expect(bar.textContent).toContain("Лимитът е 400 лв."));
+    expect(bar.textContent).toContain("Финанси");
+    expect(bar.textContent).not.toContain("Треньор");
+  });
+
   it("докосване на лентата вдига чата като лист, а затварянето го сваля", async () => {
     renderScreen();
     const dock = screen.getByTestId("chat-dock");
