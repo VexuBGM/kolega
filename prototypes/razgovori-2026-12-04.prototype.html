@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ПРОТОТИП: история на разговорите (04.12.2026)</title>
+<!--
+  ПРОТОТИП ЗА ИЗХВЪРЛЯНЕ. Не е код на приложението.
+  Три начина да се види историята на разговорите: А „В менюто“, Б „История в чата“, В „Общ списък“.
+  Цветове, размери и закръгляне са от apps/web/src/styles/tokens.css (вариант B „Таблото отпред“).
+  Всичко е измислено, AI не участва. Работи без мрежа. Адрес: ?v=A|B|C|N&theme=light|dark
+  Живо е само: смяна на вариант и тема, филтър-чиповете във В, „Приеми“ / „Откажи“ в картата.
+-->
+<style>
+/* ===== tokens (от tokens.css) ===== */
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#f5f0e6, #15131a);
+  --surface: light-dark(#fbf8f2, #1b1921);
+  --card: light-dark(#ffffff, #221f29);
+  --foreground: light-dark(#15131a, #f5f0e6);
+  --muted: light-dark(#ece6d9, #2c2934);
+  --muted-foreground: light-dark(#615c55, #a9a39a);
+  --border: light-dark(#ded6c6, #37333f);
+  --primary: #ff5a36;
+  --primary-foreground: #15131a;
+  --primary-text: light-dark(#b8330f, #ff8a6e);
+  --primary-soft: light-dark(#ffe6dd, #3a211b);
+  --success: light-dark(#1f7a4d, #5fc595);
+  --success-soft: light-dark(#ddf1e5, #1b3328);
+  --destructive: light-dark(#b3261e, #f2877f);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Unbounded", system-ui, sans-serif;
+  --text-xs: 12px; --text-sm: 13px; --text-base: 15px; --text-lg: 18px; --text-xl: 28px;
+  --radius-sm: 8px; --radius-lg: 18px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px; --s8: 32px; --control: 44px;
+  --shadow: 0 8px 30px rgba(21,19,26,.10);
+  --overlay: rgba(21,19,26,.4);
+  --k: .58;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; --shadow: 0 8px 30px rgba(0,0,0,.45); --overlay: rgba(0,0,0,.55); }
+
+/* ===== рамка на прототипа (не е част от дизайна) ===== */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--surface); color: var(--foreground); font: var(--text-base)/1.5 var(--font-sans); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.top { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; padding: var(--s2) var(--s4); background: #15131a; color: #f5f0e6; }
+.top .tag { background: #ffb020; color: #15131a; border-radius: 4px; padding: 1px 6px; font-size: var(--text-xs); font-weight: 700; }
+.top .grp { display: flex; gap: 4px; flex-wrap: wrap; }
+.top button { border: 1px solid #55525c; background: none; color: #f5f0e6; border-radius: 999px; min-height: 36px; padding: 0 var(--s3); font-size: var(--text-sm); font-weight: 600; }
+.top button.on { background: #f5f0e6; color: #15131a; border-color: #f5f0e6; }
+.top .sp { margin-left: auto; }
+.page { padding: var(--s6) var(--s4) 48px; max-width: 1280px; margin: 0 auto; }
+.page h1 { margin: 0; font: 600 var(--text-xl)/1.2 var(--font-display); letter-spacing: -.02em; }
+.page .ref { color: var(--muted-foreground); font-size: var(--text-sm); margin: var(--s1) 0 var(--s6); }
+.cap { display: flex; gap: var(--s3); align-items: flex-start; margin-bottom: var(--s4); }
+.cap .L { flex: none; width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; background: var(--foreground); color: var(--background); font: 600 var(--text-lg) var(--font-display); }
+.cap b { display: block; font: 600 var(--text-lg)/1.3 var(--font-display); letter-spacing: -.02em; }
+.cap p { margin: 2px 0 0; font-size: var(--text-base); color: var(--muted-foreground); }
+.st { margin: var(--s6) 0 var(--s3); font-size: var(--text-sm); font-weight: 700; color: var(--muted-foreground); text-transform: uppercase; letter-spacing: .04em; }
+.row { display: flex; flex-wrap: wrap; gap: var(--s6); align-items: flex-start; }
+.deskwrap { width: calc(1280px * var(--k)); height: calc(800px * var(--k)); flex: none; border-radius: 12px; box-shadow: 0 0 0 1px var(--border), var(--shadow); overflow: hidden; }
+.desk { width: 1280px; height: 800px; display: flex; background: var(--background); transform: scale(var(--k)); transform-origin: 0 0; font-size: var(--text-base); }
+.nodesk { display: none; margin-top: var(--s6); color: var(--muted-foreground); font-size: var(--text-sm); }
+.pc { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); margin-top: var(--s6); }
+.pc > div { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--s3) var(--s4); }
+.pc b { display: block; margin-bottom: var(--s1); }
+.pc .pl b { color: var(--success); } .pc .mi b { color: var(--destructive); }
+.pc ul { margin: 0; padding-left: 20px; font-size: var(--text-sm); } .pc li { margin: 4px 0; }
+.sep { height: 1px; background: var(--border); margin: 56px 0 var(--s6); }
+.trio { display: flex; flex-wrap: wrap; gap: var(--s6) 24px; }
+.trio .col { width: 390px; }
+.trio .cap { margin-bottom: var(--s3); }
+.trio .cap p { font-size: var(--text-sm); }
+
+/* ===== телефон ===== */
+.ph { position: relative; width: 390px; max-width: 100%; height: 844px; border-radius: 28px; overflow: hidden; background: var(--background); box-shadow: 0 0 0 8px #15131a, 0 0 0 9px #55525c, 0 12px 32px rgba(0,0,0,.25); display: flex; flex-direction: column; flex: none; }
+.phwrap { padding: 10px; }
+.scroll { overflow-y: auto; scrollbar-width: none; }
+.scroll::-webkit-scrollbar { display: none; }
+.grow { flex: 1; min-height: 0; }
+.hdr { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); min-height: 64px; flex: none; border-bottom: 1px solid var(--border); background: var(--background); }
+.hdr .who { flex: 1; min-width: 0; line-height: 1.25; margin-left: var(--s1); }
+.hdr .who b { display: block; font-weight: 650; }
+.hdr .who span { display: block; font-size: var(--text-xs); color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.logo { font: 600 var(--text-lg) var(--font-display); letter-spacing: -.02em; display: flex; align-items: center; }
+.logo i { display: inline-block; width: .72em; height: .72em; margin: 0 .1em; border-radius: 50% 50% 50% 10%; background: var(--primary); }
+.ib { width: var(--control); height: var(--control); border-radius: var(--radius-sm); border: 0; background: none; display: grid; place-items: center; flex: none; }
+.ib svg, .pill svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pill { height: 40px; padding: 0 var(--s3) 0 10px; border: 1px solid var(--border); background: var(--card); border-radius: 999px; font-size: var(--text-sm); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; }
+.pill svg { width: 18px; height: 18px; }
+.pill.on { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+.btn { height: var(--control); padding: 0 var(--s4); border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--card); font-weight: 650; white-space: nowrap; flex: 1; }
+.btn.pri { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.av { width: 32px; height: 32px; flex: none; border-radius: 999px; display: grid; place-items: center; background: var(--primary); color: var(--primary-foreground); font: 600 var(--text-sm) var(--font-display); }
+.av.sm { width: 24px; height: 24px; font-size: 11px; }
+.av.md { width: 28px; height: 28px; font-size: 12px; }
+.av.lg { width: 40px; height: 40px; font-size: var(--text-base); }
+
+/* ===== меню ===== */
+.sb { width: var(--sbw, 256px); flex: none; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; height: 100%; }
+.sb-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s3) var(--s4) var(--s2) var(--s4); min-height: 60px; flex: none; }
+.sb-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 0 var(--s3); }
+.sb-body::-webkit-scrollbar { display: none; }
+.sb-lab { font-size: var(--text-xs); font-weight: 650; color: var(--muted-foreground); padding: var(--s4) var(--s2) var(--s1); }
+.sb-item { display: flex; align-items: center; gap: var(--s3); height: 44px; padding: 0 var(--s2); border-radius: var(--radius-sm); font-weight: 650; font-size: 14px; }
+.sb-item .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-item svg { width: 16px; height: 16px; stroke: var(--muted-foreground); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.sb-item.sel { background: var(--muted); }
+.sb-sub { display: block; height: 34px; line-height: 34px; padding: 0 var(--s2) 0 52px; border-radius: var(--radius-sm); font-size: var(--text-sm); color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-sub.sel { background: var(--muted); color: var(--foreground); font-weight: 600; }
+.sb-sub.all { color: var(--primary-text); font-weight: 600; }
+.sb-sub.plain { padding-left: 52px; height: 36px; line-height: 36px; }
+.sb-foot { flex: none; border-top: 1px solid var(--border); margin: 0 var(--s3); padding: var(--s3) 0 var(--s4); }
+.sb-foot .l { font-size: var(--text-sm); font-weight: 650; margin: 0 var(--s2) var(--s2); }
+.seg { display: flex; background: var(--muted); border-radius: 999px; padding: 4px; gap: 2px; }
+.seg button { flex: 1; height: 36px; border: 0; background: none; border-radius: 999px; font-weight: 600; font-size: var(--text-sm); color: var(--muted-foreground); }
+.seg button.on { background: var(--card); color: var(--foreground); }
+.seg.sq { border-radius: var(--radius-sm); } .seg.sq button { border-radius: 6px; }
+.search { display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s3); margin: var(--s3) 0 var(--s2); border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted-foreground); font-size: var(--text-sm); }
+.search svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; flex: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: var(--s2); }
+.chip { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); font-size: var(--text-sm); font-weight: 600; color: var(--muted-foreground); }
+.chip.on { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+.grp-l { font-size: var(--text-xs); font-weight: 700; color: var(--muted-foreground); padding: var(--s3) var(--s2) var(--s1); }
+.cv { display: flex; align-items: center; gap: var(--s3); padding: 7px var(--s2); border-radius: var(--radius-sm); }
+.cv.sel { background: var(--muted); }
+.cv .tx { flex: 1; min-width: 0; line-height: 1.3; }
+.cv .tx b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv .tx span { display: block; font-size: var(--text-xs); color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== чат ===== */
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--background); position: relative; }
+.chat { padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+.desk .chat { padding: var(--s6) var(--s6); max-width: 760px; width: 100%; margin: 0 auto; }
+.oldnote { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s4); font-size: var(--text-sm); color: var(--muted-foreground); background: var(--muted); flex: none; }
+.oldnote svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.oldnote .go { margin-left: auto; color: var(--primary-text); font-weight: 650; white-space: nowrap; }
+.msg { display: flex; flex-direction: column; gap: var(--s1); max-width: 86%; align-items: flex-start; }
+.msg.me { align-self: flex-end; align-items: flex-end; }
+.msg .from { display: flex; align-items: center; gap: var(--s2); font-size: var(--text-xs); font-weight: 650; color: var(--muted-foreground); }
+.msg .body { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--s2) var(--s3); }
+.msg.me .body { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+.prop { align-self: stretch; background: var(--card); border: 1px solid var(--primary); border-radius: var(--radius-lg); padding: var(--s3) var(--s4); display: flex; flex-direction: column; gap: var(--s2); }
+.prop .k { font-size: var(--text-xs); font-weight: 700; color: var(--primary-text); text-transform: uppercase; letter-spacing: .04em; }
+.prop .t { font-weight: 650; }
+.prop .d { font-size: var(--text-sm); color: var(--muted-foreground); }
+.prop .bt { display: flex; gap: var(--s2); }
+.prop.ok { border-color: var(--success); } .prop.ok .k { color: var(--success); }
+.prop.no { border-color: var(--border); } .prop.no .k { color: var(--muted-foreground); }
+.composer { display: flex; gap: var(--s2); padding: var(--s3) var(--s4) var(--s4); flex: none; }
+.desk .composer { max-width: 760px; width: 100%; margin: 0 auto; padding: var(--s3) var(--s6) var(--s6); }
+.composer .inp { flex: 1; height: var(--control); display: flex; align-items: center; padding: 0 var(--s4); border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted-foreground); min-width: 0; white-space: nowrap; overflow: hidden; }
+.composer .send { width: var(--control); height: var(--control); border-radius: 999px; border: 0; background: var(--primary); color: var(--primary-foreground); font-weight: 700; flex: none; }
+.dhdr { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s6); min-height: 68px; border-bottom: 1px solid var(--border); flex: none; }
+.dhdr .who { flex: 1; min-width: 0; line-height: 1.3; }
+.dhdr .who b { display: block; font-weight: 650; font-size: var(--text-lg); }
+.dhdr .who span { font-size: var(--text-sm); color: var(--muted-foreground); }
+
+/* панел и лист за история */
+.panel { width: 320px; flex: none; background: var(--surface); border-left: 1px solid var(--border); display: flex; flex-direction: column; }
+.panel .ph-h { display: flex; align-items: center; padding: var(--s3) var(--s4); min-height: 68px; border-bottom: 1px solid var(--border); }
+.panel .ph-h b { flex: 1; font-size: var(--text-lg); font-weight: 650; }
+.panel .ph-h small { display: block; font-size: var(--text-xs); color: var(--muted-foreground); font-weight: 500; }
+.hl { display: flex; align-items: center; gap: var(--s2); padding: 10px var(--s3); border-radius: var(--radius-sm); }
+.hl.sel { background: var(--muted); }
+.hl .tx { flex: 1; min-width: 0; line-height: 1.3; }
+.hl .tx b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl .tx span { font-size: var(--text-xs); color: var(--muted-foreground); }
+.hl .now { font-size: 11px; font-weight: 700; color: var(--primary-text); background: var(--primary-soft); border-radius: 999px; padding: 1px 8px; flex: none; }
+.hl .dt { font-size: var(--text-xs); color: var(--muted-foreground); flex: none; }
+.scrim { position: absolute; inset: 0; background: var(--overlay); z-index: 5; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surface); border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow); padding: var(--s2) var(--s4) var(--s6); display: flex; flex-direction: column; gap: var(--s2); border: 1px solid var(--border); border-bottom: 0; }
+.sheet .grab { width: 40px; height: 4px; border-radius: 4px; background: var(--border); margin: 0 auto var(--s2); }
+.sheet .sh { display: flex; align-items: center; }
+.sheet h3 { flex: 1; margin: 0; font: 600 var(--text-lg) var(--font-display); letter-spacing: -.02em; }
+.sheet .more { text-align: center; font-size: var(--text-sm); color: var(--muted-foreground); padding-top: var(--s2); }
+.drawer { position: absolute; left: 0; top: 0; bottom: 0; width: var(--dw, 300px); z-index: 6; box-shadow: var(--shadow); }
+.drawer .sb { width: 100%; border-right: 0; }
+
+@media (max-width: 700px) {
+  .page { padding-left: 12px; padding-right: 12px; }
+  .deskwrap { display: none; }
+  .nodesk { display: block; }
+  .pc { grid-template-columns: 1fr; }
+  .trio .col { width: 100%; }
+}
+@media (max-width: 430px) { .row { gap: 12px; } .phwrap { padding: 10px; width: 100%; } .ph { width: 100%; } }
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="tag">ПРОТОТИП</span>
+  <div class="grp" id="vs"></div>
+  <div class="grp sp" id="themes"><button data-t="light">Светла</button><button data-t="dark">Тъмна</button></div>
+</div>
+<div id="root"></div>
+
+<script>
+/* ===== данни ===== */
+const Q = new URLSearchParams(location.search);
+const S = { v: ['A', 'B', 'C', 'N'].includes(Q.get('v')) ? Q.get('v') : 'A', theme: Q.get('theme') === 'dark' ? 'dark' : 'light', chip: 'all', prop: 'wait' };
+const CO = { K: ['K', 'KOLEGA'], T: ['Т', 'Треньор'], F: ['Ф', 'Финанси'], O: ['О', 'Организатор'] };
+const CNT = { K: 7, T: 12, F: 9, O: 5 };
+const GRP = ['Днес', 'Вчера', 'Тази седмица', 'По-рано'];
+/* g: 0 днес (пт, 4 дек), 1 вчера, 2 тази седмица (пн 30 ноем – ср 2 дек), 3 по-рано */
+const C = [
+  { id: 1, c: 'T', t: 'Седмична тренировка', w: 'днес, 08:40', d: 'днес', g: 0 },
+  { id: 2, c: 'K', t: 'Нов колега: Вода', w: 'днес, 07:55', d: 'днес', g: 0 },
+  { id: 3, c: 'O', t: 'Зъболекар в сряда', w: 'днес, 07:10', d: 'днес', g: 0 },
+  { id: 4, c: 'T', t: 'План за бягане до май', w: 'вчера, 19:20', d: 'вчера', g: 1 },
+  { id: 5, c: 'F', t: 'Разходи за спорт', w: 'вчера, 12:05', d: 'вчера', g: 1 },
+  { id: 6, c: 'F', t: 'Бюджет за ноември', w: 'вт, 1 дек', d: '1 дек', g: 2 },
+  { id: 7, c: 'O', t: 'Задачи за декември', w: 'пн, 30 ноем', d: '30 ноем', g: 2 },
+  { id: 8, c: 'F', t: 'Сметки за ток', w: '27 ноем', d: '27 ноем', g: 3 },
+  { id: 9, c: 'T', t: 'Контузия на коляното', w: '21 ноем', d: '21 ноем', g: 3 },
+  { id: 10, c: 'O', t: 'Рожден ден на Мария', w: '14 ноем', d: '14 ноем', g: 3 },
+  { id: 11, c: 'K', t: 'Нов колега: Организатор', w: '12 ноем', d: '12 ноем', g: 3 },
+  { id: 12, c: 'T', t: 'Темпо и пулс', w: '15 ноем', d: '15 ноем', g: 3 },
+  { id: 13, c: 'K', t: 'Какво можеш да правиш', w: '2 ноем', d: '2 ноем', g: 3 },
+  { id: 14, c: 'F', t: 'Спестявания за отпуска', w: '10 ноем', d: '10 ноем', g: 3 },
+];
+/* допълнителни стари разговори само за списъка на Треньор (Б) */
+const TX = [['Маратонки за асфалт', '9 ноем'], ['Първа тренировка', '2 ноем'], ['Почивни дни', '28 окт']];
+const logo = () => `<span class="logo">к<i></i>лега</span>`;
+const av = (l, o = '') => `<span class="av ${o}">${l}</span>`;
+const I = {
+  panel: `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>`,
+  menu: `<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`,
+  clock: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+  plus: `<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>`,
+  x: `<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>`,
+  down: `<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>`,
+  right: `<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>`,
+  search: `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>`,
+};
+
+/* ===== меню ===== */
+const sbHead = `<div class="sb-head">${logo()}<button class="ib" aria-label="Скрий менюто">${I.panel}</button></div>`;
+const sbFoot = `<div class="sb-foot"><div class="l">Настройки</div><div class="seg"><button class="on">Системна</button><button>Светла</button><button>Тъмна</button></div></div>`;
+const kRow = (k, o = {}) => `<div class="sb-item ${o.sel ? 'sel' : ''}">${av(CO[k][0], 'md')}<span class="nm">${CO[k][1]}</span>${o.chev ? (o.open ? I.down : I.right) : ''}</div>`;
+
+/* сегашното меню (Б) */
+function sbPlain(active) {
+  return `<aside class="sb" style="--sbw:256px">${sbHead}<div class="sb-body">${kRow('K')}<div class="sb-lab">Колеги</div>
+    ${['T', 'F', 'O'].map(k => `${kRow(k)}<div class="sb-sub plain ${k === active ? 'sel' : ''}">Чат с ${CO[k][1]}</div>`).join('')}</div>${sbFoot}</aside>`;
+}
+/* А: под всеки колега се разгъват последните разговори */
+function sbA(open, sel) {
+  const blk = k => {
+    const o = open.includes(k), items = C.filter(x => x.c === k).slice(0, k === 'K' ? 3 : 4);
+    return kRow(k, { chev: 1, open: o, sel: o && false }) + (o ? items.map(x => `<div class="sb-sub ${x.id === sel ? 'sel' : ''}">${x.t}</div>`).join('') + `<div class="sb-sub all">Всички (${CNT[k]})</div>` : '');
+  };
+  return `<aside class="sb" style="--sbw:272px">${sbHead}<div class="sb-body">${blk('K')}<div class="sb-lab">Колеги</div>${['T', 'F', 'O'].map(blk).join('')}</div>${sbFoot}</aside>`;
+}
+/* В: раздел „Разговори“ с всички разговори */
+function sbC(sel, w) {
+  const list = C.filter(x => S.chip === 'all' || x.c === S.chip);
+  const chips = [['all', 'Всички'], ['K', 'KOLEGA'], ['T', 'Треньор'], ['F', 'Финанси'], ['O', 'Организатор']];
+  let h = '';
+  GRP.forEach((g, gi) => {
+    const it = list.filter(x => x.g === gi); if (!it.length) return;
+    h += `<div class="grp-l">${g}</div>` + it.map(x => `<div class="cv ${x.id === sel ? 'sel' : ''}">${av(CO[x.c][0], 'md')}<span class="tx"><b>${x.t}</b><span>${CO[x.c][1]} · ${x.w}</span></span></div>`).join('');
+  });
+  return `<aside class="sb" style="--sbw:${w}px">${sbHead}<div class="sb-body" style="padding-top:0">
+    <div class="seg sq"><button>Колеги</button><button class="on">Разговори</button></div>
+    <div class="search">${I.search}Търси в разговорите…</div>
+    <div class="chips">${chips.map(c => `<button class="chip ${S.chip === c[0] ? 'on' : ''}" data-chip="${c[0]}">${c[1]}</button>`).join('')}</div>${h}</div>${sbFoot}</aside>`;
+}
+
+/* ===== чат ===== */
+const msg = (who, h) => who === 'me' ? `<div class="msg me"><div class="body">${h}</div></div>` : `<div class="msg"><div class="from">${av(CO[who][0], 'sm')}${CO[who][1]}</div><div class="body">${h}</div></div>`;
+function propCard() {
+  const st = S.prop;
+  if (st === 'ok') return `<div class="prop ok"><span class="k">Приета · днес</span><span class="t">Бюджет „Спорт“: 200 лв месечно</span><span class="d">Промяната е направена, въпреки че разговорът е стар.</span></div>`;
+  if (st === 'no') return `<div class="prop no"><span class="k">Отказана · днес</span><span class="t">Бюджет „Спорт“: остава 150 лв</span><span class="d">Нищо не е променено.</span></div>`;
+  return `<div class="prop"><span class="k">Предложение · от 1 декември</span><span class="t">Бюджет „Спорт“: от 150 лв на 200 лв месечно</span><span class="d">Чака отговор. Още можеш да го приемеш.</span><div class="bt"><button class="btn pri" data-prop="ok">Приеми</button><button class="btn" data-prop="no">Откажи</button></div></div>`;
+}
+const msgs1 = () => msg('me', 'Какво да правя в събота?') + msg('T', 'Дълго бягане, 8 км, леко темпо. Да го сложа ли в графика?') + msg('me', 'Да, сложи го.') + msg('T', 'Готово. Записах го за събота в 9:00.');
+const msgs2 = () => msg('me', 'Колко съм похарчил за спорт през ноември?') + msg('F', 'Общо 189 лв. Бюджетът ти за спорт е 150 лв, значи си с 39 лв над него.') + msg('me', 'Вдигни лимита за спорт на 200 лв.') + msg('F', 'Мога. Нищо не променям, докато не потвърдиш.') + propCard();
+const oldNote = `<div class="oldnote">${I.clock}<span>Разговор от 1 декември</span><span class="go">Към днешния</span></div>`;
+const composer = k => `<div class="composer"><div class="inp">Напиши на ${CO[k][1]}…</div><button class="send" aria-label="Изпрати">↑</button></div>`;
+const histBtn = (on, ph) => `<button class="${ph ? 'ib' : 'pill'} ${on ? 'on' : ''}" aria-label="История">${I.clock}${ph ? '' : 'История'}</button>`;
+const newBtn = ph => `<button class="${ph ? 'ib' : 'pill'}" aria-label="Нов разговор">${I.plus}${ph ? '' : 'Нов разговор'}</button>`;
+
+/* st: 1 (днешен разговор) | 2 (стар разговор); hist: има бутон История; panel: панелът е отворен (десктоп) */
+function chatDesk(k, st, hist, panel) {
+  const t = st === 1 ? 'Седмична тренировка' : 'Бюджет за ноември';
+  return `<main class="main"><div class="dhdr">${av(CO[k][0], 'lg')}<div class="who"><b>${CO[k][1]}</b><span>${t}</span></div>${hist ? histBtn(panel, 0) : ''}${newBtn(0)}</div>
+    ${st === 2 ? oldNote : ''}<div class="grow scroll" data-end="1"><div class="chat">${st === 1 ? msgs1() : msgs2()}</div></div>${composer(k)}</main>`;
+}
+function chatPhone(k, st, hist) {
+  const t = st === 1 ? 'Седмична тренировка' : 'Бюджет за ноември';
+  return `<div class="hdr"><button class="ib" aria-label="Меню">${I.menu}</button>${av(CO[k][0])}<div class="who"><b>${CO[k][1]}</b><span>${t}</span></div>${hist ? histBtn(0, 1) : ''}${newBtn(1)}</div>
+    ${st === 2 ? oldNote : ''}<div class="grow scroll" data-end="1"><div class="chat">${st === 1 ? msgs1() : msgs2()}</div></div>${composer(k)}`;
+}
+/* списък на историята на Треньор (Б) */
+function histItems() {
+  const T = C.filter(x => x.c === 'T').map(x => [x.t, x.d, x.id === 1]).concat(TX.map(x => [x[0], x[1], false]));
+  return T.slice(0, 7).map(x => `<div class="hl ${x[2] ? 'sel' : ''}"><span class="tx"><b>${x[0]}</b></span>${x[2] ? '<span class="now">Сега</span>' : `<span class="dt">${x[1]}</span>`}</div>`).join('');
+}
+
+/* ===== екрани ===== */
+function desk(v, st) {
+  let sb, main;
+  if (v === 'A') { sb = st === 1 ? sbA(['K', 'T'], 1) : sbA(['F'], 6); main = chatDesk(st === 1 ? 'T' : 'F', st, 0, 0); }
+  if (v === 'B') {
+    sb = sbPlain(st === 1 ? 'T' : 'F'); main = chatDesk(st === 1 ? 'T' : 'F', st, 1, st === 1);
+    if (st === 1) main += `<aside class="panel"><div class="ph-h"><b>История<small>Треньор · 12 разговора</small></b><button class="ib" aria-label="Затвори">${I.x}</button></div><div class="sb-body" style="padding-top:var(--s3)">${histItems()}<div style="text-align:center;padding:12px;font-size:var(--text-sm);color:var(--primary-text);font-weight:600">Покажи всички 12</div></div></aside>`;
+  }
+  if (v === 'C') { sb = sbC(st === 1 ? 1 : 6, 304); main = chatDesk(st === 1 ? 'T' : 'F', st, 0, 0); }
+  return `<div class="deskwrap"><div class="desk">${sb}${main}</div></div>`;
+}
+function phone(v, st) {
+  const k = st === 1 ? 'T' : 'F';
+  let inner = chatPhone(k, st, v === 'B'), over = '';
+  if (st === 1) {
+    if (v === 'A') over = `<div class="scrim"></div><div class="drawer" style="--dw:300px">${sbA(['K', 'T'], 1)}</div>`;
+    if (v === 'C') over = `<div class="scrim"></div><div class="drawer" style="--dw:320px">${sbC(1, 320)}</div>`;
+    if (v === 'B') over = `<div class="scrim"></div><div class="sheet"><div class="grab"></div><div class="sh"><h3>История: Треньор</h3><button class="ib" aria-label="Затвори" style="margin-right:-8px">${I.x}</button></div>${histItems()}<div class="more">7 от 12 · Покажи всички</div></div>`;
+  }
+  return `<div class="phwrap"><div class="ph">${inner}${over}</div></div>`;
+}
+
+/* ===== варианти ===== */
+const V = {
+  A: { L: 'А', n: 'В менюто', p: 'Като проектите в Claude: под всеки колега в менюто се разгъват последните разговори, а „Всички“ отваря пълния списък.',
+    pl: ['Старият разговор е на един тап от менюто, без да отваряш чата.', 'Познато от Claude и ChatGPT, нищо ново за учене.'],
+    mi: ['Менюто става дълго, когато колегите са 8 или 10.', 'Менюто е по-широко и на телефон се затрупва.'] },
+  B: { L: 'Б', n: 'История в чата', p: 'Менюто остава както е. В горния край на всеки чат има бутон „История“ до „Нов разговор“ със списъка само на този чат.',
+    pl: ['Менюто не се променя, няма какво да се претрупа.', 'Списъкът е кратък, защото е само на този колега.'],
+    mi: ['Старият разговор е на 2 тапа: чат, после „История“.', 'Няма общ поглед и търсене между колегите.'] },
+  C: { L: 'В', n: 'Общ списък', p: 'В менюто има раздел „Разговори“ с всички разговори, най-новите горе, с филтър по колега и търсене.',
+    pl: ['Всичко на едно място, най-новото е горе.', 'Търсене и филтър намират разговора, без да помниш при кого е.'],
+    mi: ['Най-голямата промяна: менюто се разделя на „Колеги“ и „Разговори“.', 'Списъкът е дълъг и се смесват различни колеги.'] },
+};
+const cap = (v, cls = '') => `<div class="cap"><span class="L">${V[v].L}</span><div><b>${V[v].n}</b><p>${V[v].p}</p></div></div>`;
+
+function variant(v) {
+  const d = V[v];
+  return `<h1>${d.L}. ${d.n}</h1><div class="ref">Историята на разговорите. Състояния: 1 списъкът, 2 отворен стар разговор.</div>${cap(v)}
+    <div class="st">1. Списъкът в менюто${v === 'B' ? ' (бутон „История“)' : ''}</div>
+    <div class="row">${desk(v, 1)}${phone(v, 1)}</div>
+    <div class="st">2. Отворен стар разговор „Бюджет за ноември“ (отпреди 3 дни)</div>
+    <div class="row">${desk(v, 2)}${phone(v, 2)}</div>
+    <div class="nodesk">Десктоп изгледът се вижда на по-широк екран.</div>
+    <div class="pc"><div class="pl"><b>Плюсове</b><ul>${d.pl.map(x => `<li>${x}</li>`).join('')}</ul></div><div class="mi"><b>Минуси</b><ul>${d.mi.map(x => `<li>${x}</li>`).join('')}</ul></div></div>`;
+}
+function trio() {
+  const col = (st) => `<div class="trio">${['A', 'B', 'C'].map(v => `<div class="col"><div class="cap"><span class="L">${V[v].L}</span><div><b>${V[v].n}</b></div></div>${phone(v, st)}</div>`).join('')}</div>`;
+  return `<h1>Едно до друго</h1><div class="ref">Трите варианта на телефон.</div>
+    <div class="st">1. Списъкът</div>${col(1)}<div class="sep"></div><div class="st">2. Отворен стар разговор „Бюджет за ноември“</div>${col(2)}`;
+}
+
+function fit() {
+  const avail = Math.min(innerWidth, 1280) - 32;
+  let k = (avail - 410 - 28) / 1280;
+  if (k < .5) k = avail / 1280;
+  document.documentElement.style.setProperty('--k', Math.min(.6, k).toFixed(3));
+}
+function render() {
+  document.documentElement.dataset.theme = S.theme;
+  document.getElementById('vs').innerHTML = [['A', 'А В менюто'], ['B', 'Б История в чата'], ['C', 'В Общ списък'], ['N', 'Едно до друго']].map(x => `<button data-v="${x[0]}" class="${S.v === x[0] ? 'on' : ''}">${x[1]}</button>`).join('');
+  document.querySelectorAll('#themes button').forEach(b => b.classList.toggle('on', b.dataset.t === S.theme));
+  document.getElementById('root').innerHTML = `<div class="page">${S.v === 'N' ? trio() : variant(S.v)}</div>`;
+  document.querySelectorAll('[data-end]').forEach(e => { e.scrollTop = 99999; });
+  try { history.replaceState(null, '', `?v=${S.v}&theme=${S.theme}`); } catch (e) {}
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-v],[data-t],[data-chip],[data-prop]'); if (!b) return;
+  if (b.dataset.v) { S.v = b.dataset.v; scrollTo(0, 0); }
+  if (b.dataset.t) S.theme = b.dataset.t;
+  if (b.dataset.chip) S.chip = b.dataset.chip;
+  if (b.dataset.prop) S.prop = b.dataset.prop;
+  render();
+});
+addEventListener('resize', fit);
+fit(); render();
+</script>
+</body>
+</html>
