@@ -20,7 +20,11 @@ export type PanelLimiter = {
 export function createPanelLimiter(
   options: { perMinute?: number; now?: () => number } = {},
 ): PanelLimiter {
-  const perMinute = options.perMinute ?? PANEL_REQUESTS_PER_MINUTE;
+  // E2E тестовете викат входа на един колега много пъти и вдигат тавана с тази променлива.
+  const fromEnv = Number(process.env.KOLEGA_PANEL_REQUESTS_PER_MINUTE);
+  const perMinute =
+    options.perMinute ??
+    (Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : PANEL_REQUESTS_PER_MINUTE);
   const now = options.now ?? Date.now;
   /** Часовете на приетите заявки по панел, само от последната минута. */
   const seen = new Map<string, number[]>();
