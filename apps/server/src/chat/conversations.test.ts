@@ -77,7 +77,9 @@ async function migrateBeforeConversations(database: Database, dir: string) {
   const journal = JSON.parse(await readFile(journalPath, "utf8")) as {
     entries: { tag: string }[];
   };
-  journal.entries = journal.entries.filter((entry) => entry.tag !== "0015_conversations");
+  // Всичко до разговорите, без тях и без по-новите.
+  const cut = journal.entries.findIndex((entry) => entry.tag === "0015_conversations");
+  journal.entries = journal.entries.slice(0, cut);
   await writeFile(journalPath, JSON.stringify(journal));
   await database.migrate(dir);
 }

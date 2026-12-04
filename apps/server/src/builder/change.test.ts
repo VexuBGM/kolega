@@ -139,8 +139,8 @@ describe("промяна и отмяна на готов колега", () => {
 
   type App = ReturnType<typeof appWith>["app"];
 
-  async function send(app: App, text: string): Promise<ChatMessage> {
-    const response = await app.request("/api/chat/messages", {
+  async function send(app: App, text: string, chat = "/api/chat"): Promise<ChatMessage> {
+    const response = await app.request(`${chat}/messages`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text }),
@@ -512,5 +512,32 @@ describe("промяна и отмяна на готов колега", () => {
     expect((await versions(app)).map((version) => version.version)).toEqual([1]);
     const states = await database.db.select({ state: builds.state }).from(builds);
     expect(states.map((row) => row.state)).toEqual(["cancelled"]);
+  });
+
+  it("промяна, поискана в чата на колегата, минава през строителя и остава в този чат (#212)", async () => {
+    const { app, calls } = appWith(waterAnswers());
+    const chat = `/api/chat/kolegi/${moduleId}`;
+
+    const question = await send(app, "Добави проследяване на водата", chat);
+    expect(question.colleague?.name).toBe(t.builder.name);
+    expect(question.text).toBe(QUESTION);
+    expect(JSON.stringify(calls.builder[0]?.options.prompt)).toContain(
+      t.builder.change.requestMessage("Треньор", "Добави проследяване на водата."),
+    );
+    // Строенето е на чата на колегата: главният чат не го вижда и не го продължава.
+    expect((await openBuild(database.db, LOCAL_OWNER, moduleId))?.moduleId).toBe(moduleId);
+    expect(await openBuild(database.db, LOCAL_OWNER)).toBeUndefined();
+
+    await send(app, "2 литра", chat);
+    const done = await send(app, t.builder.accept, chat);
+    expect(done.text).toContain("Треньор");
+    expect((await versions(app)).map((version) => version.version)).toEqual([2, 1]);
+
+    // Целият разговор е под колегата, а при KOLEGA няма нищо.
+    const listed = await app.request("/api/chat/razgovori");
+    const { conversations } = (await listed.json()) as { conversations: { chat: string | null }[] };
+    expect(conversations.map((item) => item.chat)).toEqual([moduleId]);
+    const history = (await (await app.request(chat)).json()) as { messages: ChatMessage[] };
+    expect(history.messages.map((message) => message.text)).toContain("2 литра");
   });
 });

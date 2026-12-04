@@ -14,6 +14,7 @@ import {
   useConversations,
 } from "@/lib/conversations";
 import { MenuShell } from "./Menu";
+import { Screen } from "./Screen";
 
 const modules: ModuleSummary[] = [
   { id: "m-1", name: "Треньор", description: "Следи тренировките ти." },
@@ -126,7 +127,7 @@ describe("разговорите в менюто (#210)", () => {
       "Темпо и пулс",
       t.conversations.all(6),
     ]);
-    expect(coach[1]?.getAttribute("href")).toBe("/kolegi/m-1/chat?razgovor=7");
+    expect(coach[1]?.getAttribute("href")).toBe("/kolegi/m-1?razgovor=7");
     expect(coach[4]?.getAttribute("href")).toBe("/kolegi/m-1/razgovori");
 
     // Свиване на KOLEGA също се помни.
@@ -169,7 +170,7 @@ describe("разговорите в менюто (#210)", () => {
     const link = await within(menu()).findByRole("link", {
       name: t.colleagues.chatTitle("Финанси"),
     });
-    expect(link.getAttribute("href")).toBe("/kolegi/m-2/chat");
+    expect(link.getAttribute("href")).toBe("/kolegi/m-2?chat");
     expect(within(menu()).queryByText(t.conversations.all(0))).toBeNull();
   });
 });
@@ -242,11 +243,11 @@ describe("пълният списък (#210)", () => {
     const rows = within(list).getAllByRole("link");
     expect(rows).toHaveLength(6);
     expect(rows[0]?.textContent).toBe(`Седмична тренировка${t.conversations.current}`);
-    expect(rows[0]?.getAttribute("href")).toBe("/kolegi/m-1/chat");
+    expect(rows[0]?.getAttribute("href")).toBe("/kolegi/m-1");
     expect(rows[5]?.textContent).toBe(
       `Първа тренировка${conversationWhen("2026-12-01T09:00:00.000Z", new Date(), "вчера")}`,
     );
-    expect(rows[5]?.getAttribute("href")).toBe("/kolegi/m-1/chat?razgovor=11");
+    expect(rows[5]?.getAttribute("href")).toBe("/kolegi/m-1?razgovor=11");
     expect(
       screen.getByRole("heading", { name: t.conversations.listTitle("Треньор") }),
     ).toBeDefined();
@@ -321,5 +322,36 @@ describe("стар разговор (#210)", () => {
       "/api/chat/kolegi/m-1/new",
       "/api/chat/kolegi/m-1/retry?razgovor=7",
     ]);
+  });
+});
+
+describe("чатът на екрана на колега (#212)", () => {
+  it("е чатът на колегата: пита за неговия разговор, а менюто отбелязва разговора под колегата", async () => {
+    const { all } = sample();
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (input: string) => {
+      urls.push(input);
+      return new Response(JSON.stringify({ messages: [] }), { status: 200 });
+    });
+    localStorage.setItem("kolega.menu.expanded", JSON.stringify(["m-1"]));
+    window.history.replaceState(null, "", "/kolegi/m-1?razgovor=7");
+    render(
+      <Screen
+        colleague={{ id: "m-1", name: "Треньор" }}
+        loadColleagues={async () => modules}
+        loadConversations={async () => all}
+      >
+        {() => null}
+      </Screen>,
+    );
+    await waitFor(() => expect(urls).toContain("/api/chat/kolegi/m-1?razgovor=7"));
+    expect(urls.some((url) => url.startsWith("/api/chat?") || url === "/api/chat")).toBe(false);
+    const old = await within(menu()).findByRole("link", { name: "План за бягане до май" });
+    expect(old.getAttribute("aria-current")).toBe("true");
+    expect(old.getAttribute("href")).toBe("/kolegi/m-1?razgovor=7");
+    const dock = screen.getByTestId("chat-dock");
+    expect(within(dock).getByRole("note").textContent).toContain(t.conversations.toToday);
+    expect(within(dock).getByText("План за бягане до май")).toBeDefined();
+    vi.unstubAllGlobals();
   });
 });

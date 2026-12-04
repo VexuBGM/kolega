@@ -18,11 +18,10 @@ import {
   findOpen,
   OldConversationNote,
 } from "@/features/chat/OldConversation";
-import { colleaguePath } from "@/features/colleagues/ColleagueList";
 import { plainText } from "@/features/documents/MessageText";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { t } from "@/i18n/bg";
-import { type ChatApi, mainChatApi } from "@/lib/chat-api";
+import { type ChatApi, colleagueChatApi, mainChatApi } from "@/lib/chat-api";
 import {
   announceConversations,
   CONVERSATION_PARAM,
@@ -31,29 +30,16 @@ import {
 import { createDocumentsApi, documentsApi } from "@/lib/documents-api";
 import { fetchModules } from "@/lib/modules-api";
 import { cn } from "@/lib/utils";
-import { followHandoff, watchLast } from "./chat-links";
+import { watchLast } from "./chat-links";
 import { CHAT_WIDTH, clampChatWidth, readChatWidth, saveChatWidth } from "./chat-width";
 import { isWide, type MenuControls, MenuShell } from "./Menu";
 
 export { SETTINGS_PATH, SettingsLink } from "./Menu";
 
-/** Адресът носи `?chat`, когато чатът трябва да е отворен веднага (след предаване). */
-const OPEN_CHAT_PARAM = "chat";
+/** Адресът носи `?chat`, когато чатът трябва да е отворен веднага. */
+export const OPEN_CHAT_PARAM = "chat";
 
-/**
- * Отива на екрана на колегата, на който е предаден разговорът, с отворен чат. Ако разговорът
- * е стар (#210), там е отворен същият разговор.
- */
-function goToColleague(moduleId: string) {
-  const conversation = conversationFromLocation();
-  window.location.assign(
-    `${colleaguePath(moduleId)}?${OPEN_CHAT_PARAM}${
-      conversation === null ? "" : `&${CONVERSATION_PARAM}=${conversation}`
-    }`,
-  );
-}
-
-function openedFromHandoff(): boolean {
+function openedByLink(): boolean {
   const params = new URLSearchParams(window.location.search);
   if (!params.has(OPEN_CHAT_PARAM)) {
     return false;
@@ -100,21 +86,32 @@ export function Screen(props: {
   api?: ChatApi;
   loadColleagues?: () => Promise<ModuleSummary[]>;
   loadConversations?: () => Promise<ChatConversation[]>;
-  /** Отваря екрана на колега след предаване. */
-  go?: (moduleId: string) => void;
   children: (actions: { openChat: () => void; menu: MenuControls }) => ReactNode;
 }) {
-  const { colleague, loadColleagues = fetchModules, go = goToColleague } = props;
+  const { colleague, loadColleagues = fetchModules } = props;
+  /**
+   * Чий е чатът (#212): на екрана на колега е собственият му чат, а на началния екран е
+   * главният чат с KOLEGA.
+   */
+  const chat = colleague?.id ?? null;
   // Стар разговор от менюто (#210): чатът се отваря веднага и е в него.
   const [conversation, setConversation] = useState(() => conversationFromLocation());
-  const [open, setOpen] = useState(() => openedFromHandoff() || conversation !== null);
+  const [open, setOpen] = useState(() => openedByLink() || conversation !== null);
   const api = useMemo(
-    () => announceConversations(props.api ?? mainChatApi(conversation)),
-    [props.api, conversation],
+    () =>
+      announceConversations(
+        props.api ??
+          (chat === null ? mainChatApi(conversation) : colleagueChatApi(chat, conversation)),
+      ),
+    [props.api, chat, conversation],
   );
+  // Документ, прикачен тук, е на колегата на екрана и остава в този разговор.
   const documents = useMemo(
-    () => (conversation === null ? documentsApi : createDocumentsApi(undefined, { conversation })),
-    [conversation],
+    () =>
+      chat === null && conversation === null
+        ? documentsApi
+        : createDocumentsApi(undefined, { ...(chat === null ? {} : { chat }), conversation }),
+    [chat, conversation],
   );
   const [focusWanted, setFocusWanted] = useState(false);
   const [last, setLast] = useState<ChatMessage | undefined>();
@@ -125,17 +122,14 @@ export function Screen(props: {
   const drag = useRef<{ x: number; width: number } | null>(null);
 
   const current = colleague?.id;
+  // Предаване в главния чат остава в него: отговорът на колегата е тук, при KOLEGA (#212).
   const linkedApi = useMemo(
     () =>
-      followHandoff(
-        watchLast(api, (message) => {
-          setLast(message);
-          setLoaded(true);
-        }),
-        current,
-        go,
-      ),
-    [api, current, go],
+      watchLast(api, (message) => {
+        setLast(message);
+        setLoaded(true);
+      }),
+    [api],
   );
 
   // След „Нов разговор“ в стар разговор чатът е в новия, текущия.
@@ -246,12 +240,12 @@ export function Screen(props: {
   return (
     <MenuShell
       current={current}
-      conversation={{ chat: null, id: conversation }}
+      conversation={{ chat, id: conversation }}
       load={loadColleagues}
       loadConversations={props.loadConversations}
     >
       {(menu) => {
-        const shown = findOpen(menu.conversations, { chat: null, id: conversation });
+        const shown = findOpen(menu.conversations, { chat, id: conversation });
         return (
           <>
             <OfflineBanner />

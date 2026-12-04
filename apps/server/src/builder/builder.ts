@@ -1,6 +1,6 @@
 import type { ChatColleague, ChatMessage, ChatStreamEvent, ModelRole } from "@kolega/shared";
 import type { ModelMessage } from "ai";
-import { and, desc, eq, notInArray } from "drizzle-orm";
+import { and, desc, eq, isNull, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { type AgentTool, type AgentUsage, runAgent } from "../chat/agent.ts";
 import { RETURN_TOOL, returnTool } from "../chat/colleagues.ts";
@@ -47,6 +47,8 @@ export type BuilderContext = {
   emit: (event: ChatStreamEvent) => Promise<void>;
   onUsage?: ((role: ModelRole, usage: AgentUsage) => void) | undefined;
   embedder?: Embedder | null | undefined;
+  /** Отделният чат на колега, в който е ходът (#212). Без него е главният чат. */
+  chat?: string | null;
 };
 
 /** Отговор за записване в чата. */
@@ -70,13 +72,26 @@ export function withoutBuilds(history: ChatMessage[]): ChatMessage[] {
   return history.filter((message) => message.buildId === undefined);
 }
 
-/** Последното недовършено строене на собственика. */
-export async function openBuild(db: Db, ownerId: string): Promise<Build | undefined> {
+/**
+ * Последното недовършено строене на собственика в този чат. `chat` е отделният чат на колега
+ * (#212); без него е главният чат.
+ */
+export async function openBuild(
+  db: Db,
+  ownerId: string,
+  chat: string | null = null,
+): Promise<Build | undefined> {
   while (true) {
     const [row] = await db
       .select()
       .from(builds)
-      .where(and(eq(builds.ownerId, ownerId), notInArray(builds.state, ["done", "cancelled"])))
+      .where(
+        and(
+          eq(builds.ownerId, ownerId),
+          notInArray(builds.state, ["done", "cancelled"]),
+          chat === null ? isNull(builds.chat) : eq(builds.chat, chat),
+        ),
+      )
       .orderBy(desc(builds.id))
       .limit(1);
     if (!row || !(await isStale(db, row))) {
@@ -107,7 +122,8 @@ export async function pauseBuild(db: Db, ownerId: string): Promise<void> {
   await db
     .update(builds)
     .set({ state: "paused" })
-    .where(and(eq(builds.ownerId, ownerId), eq(builds.state, "open")));
+    // Само строенето от главния чат: там KOLEGA може да го продължи.
+    .where(and(eq(builds.ownerId, ownerId), eq(builds.state, "open"), isNull(builds.chat)));
 }
 
 async function saveBuild(db: Db, id: number, change: Partial<Build>) {
@@ -233,6 +249,7 @@ export async function afterColleague(
         spec: draftOf(current.spec),
         moduleId: colleague.id,
         baseVersion: current.version,
+        chat: ctx.chat ?? null,
       })
       .returning();
     const build = created as Build;
@@ -261,6 +278,7 @@ export async function afterColleague(
       moduleId: colleague.id,
       baseVersion: current.version,
       revertTo: target.version,
+      chat: ctx.chat ?? null,
     })
     .returning();
   const when = target.createdAt.toLocaleString("bg-BG", { dateStyle: "long", timeStyle: "short" });

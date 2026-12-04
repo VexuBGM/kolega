@@ -70,7 +70,7 @@ describe("ColleagueList", () => {
     // Под колегата е отделният му чат (#172): без разговори е линк към него (#210).
     fireEvent.click(screen.getByRole("button", { name: "Разговори с Треньор" }));
     expect(screen.getByRole("link", { name: "Чат с Треньор" }).getAttribute("href")).toBe(
-      "/kolegi/m-1/chat",
+      "/kolegi/m-1?chat",
     );
   });
 

@@ -6,7 +6,7 @@ import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { t } from "@/i18n/bg";
 import { conversationLabel, conversationWhen, withConversation } from "@/lib/conversations";
 import { fetchModule } from "@/lib/modules-api";
-import { colleagueChatPath } from "./ColleagueList";
+import { conversationHome } from "./ColleagueList";
 
 /** Чий пълен списък с разговори е отворен според адреса (#210). `null` е главният чат. */
 export function conversationsChatFromPath(pathname: string): string | null | undefined {
@@ -45,7 +45,7 @@ export function ConversationsScreen(props: {
     };
   }, [chat, load]);
 
-  const chatPath = chat === null ? "/" : colleagueChatPath(chat);
+  const chatPath = conversationHome(chat);
   const title = t.conversations.listTitle(name ?? "…");
 
   return (

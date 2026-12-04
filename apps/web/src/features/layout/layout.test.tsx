@@ -5,7 +5,7 @@ import { ColleagueScreen } from "@/features/colleagues/ColleagueScreen";
 import { Home } from "@/features/home/Home";
 import { t } from "@/i18n/bg";
 import type { ChatApi } from "@/lib/chat-api";
-import { followHandoff, watchLast } from "./chat-links";
+import { watchLast } from "./chat-links";
 import { CHAT_WIDTH, clampChatWidth, readChatWidth, saveChatWidth } from "./chat-width";
 import { Screen } from "./Screen";
 
@@ -58,51 +58,13 @@ function replyingApi(history: ChatMessage[], events: ChatStreamEvent[]): ChatApi
   };
 }
 
-describe("предаване от чата с KOLEGA (#72)", () => {
+describe("лентата на чата (#72)", () => {
   const handedOff: ChatStreamEvent[] = [
     { type: "user-message", message: message("user", "Искам да запиша бягане.") },
     { type: "writer", colleague: null },
     { type: "message", message: message("assistant", "Предавам на Треньора.") },
     { type: "done", message: message("assistant", "Колко км бяга?", trainer) },
   ];
-
-  it("отговор на колега в чата с KOLEGA води при този колега", async () => {
-    const go = vi.fn();
-    const api = followHandoff(replyingApi([], handedOff), undefined, go);
-    await api.send("Искам да запиша бягане.", () => {});
-    expect(go).toHaveBeenCalledWith("m-1");
-  });
-
-  it("води чак след края на отговора, за да не прекъсне записването му", async () => {
-    const order: string[] = [];
-    const api = followHandoff(replyingApi([], handedOff), undefined, () => order.push("go"));
-    await api.send("x", (event) => order.push(event.type));
-    expect(order).toEqual(["user-message", "writer", "message", "done", "go"]);
-  });
-
-  it("при отговор на същия колега или на KOLEGA остава на място", async () => {
-    const go = vi.fn();
-    await followHandoff(replyingApi([], handedOff), "m-1", go).send("x", () => {});
-    await followHandoff(
-      replyingApi([], [{ type: "done", message: message("assistant", "Тук съм.") }]),
-      undefined,
-      go,
-    ).retry(() => {});
-    expect(go).not.toHaveBeenCalled();
-  });
-
-  it("при отговор на строителя остава на място: той няма свой екран", async () => {
-    const go = vi.fn();
-    const building: ChatStreamEvent[] = [
-      {
-        type: "done",
-        message: message("assistant", "Какво ще следиш?", { id: "builder", name: "Строител" }),
-      },
-    ];
-    await followHandoff(replyingApi([], building), undefined, go).send("x", () => {});
-    await followHandoff(replyingApi([], building), "m-1", go).send("x", () => {});
-    expect(go).not.toHaveBeenCalled();
-  });
 
   it("лентата знае последното съобщение: от историята и от новите отговори", async () => {
     const seen: (string | undefined)[] = [];
@@ -237,7 +199,7 @@ describe("Screen: панелът отпред, чатът закачен (#72)",
       within(nav)
         .getByRole("link", { name: t.colleagues.chatTitle("Финанси") })
         .getAttribute("href"),
-    ).toBe("/kolegi/m-2/chat");
+    ).toBe("/kolegi/m-2?chat");
     expect(within(nav).getByRole("link", { name: "Треньор" }).getAttribute("aria-current")).toBe(
       "page",
     );
