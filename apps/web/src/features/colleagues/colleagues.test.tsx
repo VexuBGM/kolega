@@ -1,5 +1,5 @@
 import type { ModuleDetails, PanelStatus } from "@kolega/shared";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ColleagueList, colleagueIdFromPath, colleaguePath } from "./ColleagueList";
 import { ColleagueScreen } from "./ColleagueScreen";
@@ -27,6 +27,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   sources.length = 0;
@@ -66,7 +67,8 @@ describe("ColleagueList", () => {
     expect(link.getAttribute("href")).toBe("/kolegi/m-1");
     expect(link.getAttribute("title")).toBe("Следи тренировките ти.");
     expect(screen.getByRole("navigation", { name: "Колеги" })).toBeDefined();
-    // Под колегата е отделният му чат (#172).
+    // Под колегата е отделният му чат (#172): без разговори е линк към него (#210).
+    fireEvent.click(screen.getByRole("button", { name: "Разговори с Треньор" }));
     expect(screen.getByRole("link", { name: "Чат с Треньор" }).getAttribute("href")).toBe(
       "/kolegi/m-1/chat",
     );

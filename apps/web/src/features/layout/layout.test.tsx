@@ -232,6 +232,7 @@ describe("Screen: панелът отпред, чатът закачен (#72)",
     expect(within(nav).getByRole("link", { name: "Финанси" }).getAttribute("href")).toBe(
       "/kolegi/m-2",
     );
+    fireEvent.click(within(nav).getByRole("button", { name: t.conversations.toggle("Финанси") }));
     expect(
       within(nav)
         .getByRole("link", { name: t.colleagues.chatTitle("Финанси") })

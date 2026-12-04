@@ -1,4 +1,4 @@
-import type { ChatColleague, ChatMessage, ModuleSummary } from "@kolega/shared";
+import type { ChatColleague, ChatConversation, ChatMessage, ModuleSummary } from "@kolega/shared";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -13,11 +13,22 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { Chat } from "@/features/chat/Chat";
 import { useNewChat } from "@/features/chat/NewChat";
+import {
+  conversationSubtitle,
+  findOpen,
+  OldConversationNote,
+} from "@/features/chat/OldConversation";
 import { colleaguePath } from "@/features/colleagues/ColleagueList";
 import { plainText } from "@/features/documents/MessageText";
 import { OfflineBanner } from "@/features/offline/OfflineBanner";
 import { t } from "@/i18n/bg";
-import { type ChatApi, chatApi } from "@/lib/chat-api";
+import { type ChatApi, mainChatApi } from "@/lib/chat-api";
+import {
+  announceConversations,
+  CONVERSATION_PARAM,
+  conversationFromLocation,
+} from "@/lib/conversations";
+import { createDocumentsApi, documentsApi } from "@/lib/documents-api";
 import { fetchModules } from "@/lib/modules-api";
 import { cn } from "@/lib/utils";
 import { followHandoff, watchLast } from "./chat-links";
@@ -29,9 +40,17 @@ export { SETTINGS_PATH, SettingsLink } from "./Menu";
 /** Адресът носи `?chat`, когато чатът трябва да е отворен веднага (след предаване). */
 const OPEN_CHAT_PARAM = "chat";
 
-/** Отива на екрана на колегата, на който е предаден разговорът, с отворен чат. */
+/**
+ * Отива на екрана на колегата, на който е предаден разговорът, с отворен чат. Ако разговорът
+ * е стар (#210), там е отворен същият разговор.
+ */
 function goToColleague(moduleId: string) {
-  window.location.assign(`${colleaguePath(moduleId)}?${OPEN_CHAT_PARAM}`);
+  const conversation = conversationFromLocation();
+  window.location.assign(
+    `${colleaguePath(moduleId)}?${OPEN_CHAT_PARAM}${
+      conversation === null ? "" : `&${CONVERSATION_PARAM}=${conversation}`
+    }`,
+  );
 }
 
 function openedFromHandoff(): boolean {
@@ -80,12 +99,23 @@ export function Screen(props: {
   colleague?: ChatColleague;
   api?: ChatApi;
   loadColleagues?: () => Promise<ModuleSummary[]>;
+  loadConversations?: () => Promise<ChatConversation[]>;
   /** Отваря екрана на колега след предаване. */
   go?: (moduleId: string) => void;
   children: (actions: { openChat: () => void; menu: MenuControls }) => ReactNode;
 }) {
-  const { colleague, api = chatApi, loadColleagues = fetchModules, go = goToColleague } = props;
-  const [open, setOpen] = useState(openedFromHandoff);
+  const { colleague, loadColleagues = fetchModules, go = goToColleague } = props;
+  // Стар разговор от менюто (#210): чатът се отваря веднага и е в него.
+  const [conversation, setConversation] = useState(() => conversationFromLocation());
+  const [open, setOpen] = useState(() => openedFromHandoff() || conversation !== null);
+  const api = useMemo(
+    () => announceConversations(props.api ?? mainChatApi(conversation)),
+    [props.api, conversation],
+  );
+  const documents = useMemo(
+    () => (conversation === null ? documentsApi : createDocumentsApi(undefined, { conversation })),
+    [conversation],
+  );
   const [focusWanted, setFocusWanted] = useState(false);
   const [last, setLast] = useState<ChatMessage | undefined>();
   const [loaded, setLoaded] = useState(false);
@@ -108,7 +138,20 @@ export function Screen(props: {
     [api, current, go],
   );
 
-  const newChat = useNewChat(linkedApi);
+  // След „Нов разговор“ в стар разговор чатът е в новия, текущия.
+  const newChat = useNewChat(linkedApi, () => {
+    if (conversation !== null) {
+      const params = new URLSearchParams(window.location.search);
+      params.delete(CONVERSATION_PARAM);
+      const rest = params.toString();
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}${rest ? `?${rest}` : ""}`,
+      );
+      setConversation(null);
+    }
+  });
 
   // Отвореният лист е стъпка в историята: „Назад“ го затваря и остава на екрана (#199).
   const closeChat = useCallback(() => {
@@ -201,95 +244,112 @@ export function Screen(props: {
   const name = colleague?.name ?? t.chat.kolegaName;
 
   return (
-    <MenuShell current={current} load={loadColleagues}>
-      {(menu) => (
-        <>
-          <OfflineBanner />
-          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-            <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-              {props.children({ openChat, menu })}
-            </main>
+    <MenuShell
+      current={current}
+      conversation={{ chat: null, id: conversation }}
+      load={loadColleagues}
+      loadConversations={props.loadConversations}
+    >
+      {(menu) => {
+        const shown = findOpen(menu.conversations, { chat: null, id: conversation });
+        return (
+          <>
+            <OfflineBanner />
+            <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+              <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+                {props.children({ openChat, menu })}
+              </main>
 
-            <button
-              type="button"
-              aria-label={t.layout.openChat}
-              aria-expanded={open}
-              onClick={showChat}
-              className="m-3 flex shrink-0 items-center gap-3 rounded-lg border bg-card px-4 py-3 text-left shadow-sm lg:hidden"
-            >
-              <Avatar name={name} />
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-muted-foreground text-xs">{name}</span>
-                <span className="block truncate">{lastLine(last, name, loaded)}</span>
-              </span>
-              <span aria-hidden="true" className="shrink-0 font-semibold text-primary-text text-sm">
-                {t.layout.chat} ↑
-              </span>
-            </button>
-
-            {open && (
-              // biome-ignore lint/a11y/noStaticElementInteractions: затварянето е и с бутон, и с Escape
-              // biome-ignore lint/a11y/useKeyWithClickEvents: затварянето е и с бутон, и с Escape
-              <div
-                data-testid="chat-scrim"
-                onClick={closeChat}
-                className="fixed inset-0 z-20 bg-foreground/40 lg:hidden"
-              />
-            )}
-
-            <aside
-              ref={dock}
-              aria-label={t.chat.title}
-              data-testid="chat-dock"
-              data-open={open}
-              style={{ "--chat-w": `${width}px` } as CSSProperties}
-              className={cn(
-                "fixed inset-x-0 bottom-0 z-30 flex h-6/7 flex-col rounded-t-lg border-t bg-surface shadow-lg transition-transform",
-                "lg:visible lg:relative lg:inset-auto lg:z-auto lg:h-auto lg:w-(--chat-w) lg:shrink-0 lg:translate-y-0 lg:rounded-none lg:border-t-0 lg:border-l lg:shadow-none",
-                open ? "translate-y-0" : "invisible translate-y-full",
-              )}
-            >
-              {/* biome-ignore lint/a11y/useSemanticElements: граница, която се влачи, не линия */}
-              <div
-                role="separator"
-                aria-label={t.layout.resize}
-                aria-orientation="vertical"
-                aria-valuemin={CHAT_WIDTH.min}
-                aria-valuemax={CHAT_WIDTH.max}
-                aria-valuenow={width}
-                tabIndex={0}
-                data-testid="chat-resize"
-                onPointerDown={startDrag}
-                onPointerMove={moveDrag}
-                onPointerUp={endDrag}
-                onPointerCancel={endDrag}
-                onKeyDown={onGripKey}
-                className="absolute inset-y-0 -left-1 z-10 hidden w-2 cursor-col-resize touch-none hover:bg-primary/50 focus-visible:bg-primary/50 focus-visible:outline-none lg:block"
-              />
-              <div className="flex shrink-0 items-center gap-3 border-b px-4 py-3">
+              <button
+                type="button"
+                aria-label={t.layout.openChat}
+                aria-expanded={open}
+                onClick={showChat}
+                className="m-3 flex shrink-0 items-center gap-3 rounded-lg border bg-card px-4 py-3 text-left shadow-sm lg:hidden"
+              >
                 <Avatar name={name} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold leading-tight">{name}</p>
-                  <p className="truncate text-muted-foreground text-xs">
-                    {colleague ? t.layout.chat : t.layout.kolegaRole}
-                  </p>
-                </div>
-                {newChat.button}
-                <button
-                  type="button"
-                  aria-label={t.layout.closeChat}
-                  onClick={closeChat}
-                  className="grid size-control shrink-0 place-items-center rounded-full font-semibold text-lg hover:bg-muted lg:hidden"
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold text-muted-foreground text-xs">{name}</span>
+                  <span className="block truncate">{lastLine(last, name, loaded)}</span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="shrink-0 font-semibold text-primary-text text-sm"
                 >
-                  ✕
-                </button>
-              </div>
-              {newChat.failure}
-              <Chat key={newChat.chatKey} api={linkedApi} onBusyChange={newChat.onBusyChange} />
-            </aside>
-          </div>
-        </>
-      )}
+                  {t.layout.chat} ↑
+                </span>
+              </button>
+
+              {open && (
+                // biome-ignore lint/a11y/noStaticElementInteractions: затварянето е и с бутон, и с Escape
+                // biome-ignore lint/a11y/useKeyWithClickEvents: затварянето е и с бутон, и с Escape
+                <div
+                  data-testid="chat-scrim"
+                  onClick={closeChat}
+                  className="fixed inset-0 z-20 bg-foreground/40 lg:hidden"
+                />
+              )}
+
+              <aside
+                ref={dock}
+                aria-label={t.chat.title}
+                data-testid="chat-dock"
+                data-open={open}
+                style={{ "--chat-w": `${width}px` } as CSSProperties}
+                className={cn(
+                  "fixed inset-x-0 bottom-0 z-30 flex h-6/7 flex-col rounded-t-lg border-t bg-surface shadow-lg transition-transform",
+                  "lg:visible lg:relative lg:inset-auto lg:z-auto lg:h-auto lg:w-(--chat-w) lg:shrink-0 lg:translate-y-0 lg:rounded-none lg:border-t-0 lg:border-l lg:shadow-none",
+                  open ? "translate-y-0" : "invisible translate-y-full",
+                )}
+              >
+                {/* biome-ignore lint/a11y/useSemanticElements: граница, която се влачи, не линия */}
+                <div
+                  role="separator"
+                  aria-label={t.layout.resize}
+                  aria-orientation="vertical"
+                  aria-valuemin={CHAT_WIDTH.min}
+                  aria-valuemax={CHAT_WIDTH.max}
+                  aria-valuenow={width}
+                  tabIndex={0}
+                  data-testid="chat-resize"
+                  onPointerDown={startDrag}
+                  onPointerMove={moveDrag}
+                  onPointerUp={endDrag}
+                  onPointerCancel={endDrag}
+                  onKeyDown={onGripKey}
+                  className="absolute inset-y-0 -left-1 z-10 hidden w-2 cursor-col-resize touch-none hover:bg-primary/50 focus-visible:bg-primary/50 focus-visible:outline-none lg:block"
+                />
+                <div className="flex shrink-0 items-center gap-3 border-b px-4 py-3">
+                  <Avatar name={name} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold leading-tight">{name}</p>
+                    <p className="truncate text-muted-foreground text-xs">
+                      {conversationSubtitle(shown, colleague ? t.layout.chat : t.layout.kolegaRole)}
+                    </p>
+                  </div>
+                  {newChat.button}
+                  <button
+                    type="button"
+                    aria-label={t.layout.closeChat}
+                    onClick={closeChat}
+                    className="grid size-control shrink-0 place-items-center rounded-full font-semibold text-lg hover:bg-muted lg:hidden"
+                  >
+                    ✕
+                  </button>
+                </div>
+                {newChat.failure}
+                <OldConversationNote conversation={shown} todayHref={window.location.pathname} />
+                <Chat
+                  key={`${conversation}-${newChat.chatKey}`}
+                  api={linkedApi}
+                  documents={documents}
+                  onBusyChange={newChat.onBusyChange}
+                />
+              </aside>
+            </div>
+          </>
+        );
+      }}
     </MenuShell>
   );
 }

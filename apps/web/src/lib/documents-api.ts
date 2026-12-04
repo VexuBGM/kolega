@@ -5,6 +5,7 @@ import type {
   DocumentUploadError,
   DocumentUploadResponse,
 } from "@kolega/shared";
+import { conversationsChanged } from "./conversations";
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -47,10 +48,12 @@ async function ok(response: Response): Promise<Response> {
 
 export function createDocumentsApi(
   fetchImpl: Fetch = (input, init) => fetch(input, init),
-  options: { chat?: string } = {},
+  options: { chat?: string; conversation?: number | null } = {},
 ): DocumentsApi {
   const base = "/api/documents";
   const chat = options.chat;
+  // Отвореният разговор (#210): документът и въпросите за него остават там.
+  const conversation = options.conversation ?? null;
   return {
     ...(chat ? { chat } : {}),
     async upload(file, colleagueId) {
@@ -62,6 +65,9 @@ export function createDocumentsApi(
       if (chat) {
         form.append("chat", chat);
       }
+      if (conversation !== null) {
+        form.append("conversation", String(conversation));
+      }
       let response: Response;
       try {
         response = await fetchImpl(base, { method: "POST", body: form });
@@ -69,15 +75,24 @@ export function createDocumentsApi(
         return { ok: false, error: "network" };
       }
       if (response.status === 201) {
-        return { ok: true, response: (await response.json()) as DocumentUploadResponse };
+        const body = (await response.json()) as DocumentUploadResponse;
+        // Качването пише в разговора: менюто го научава (#210).
+        conversationsChanged();
+        return { ok: true, response: body };
       }
       const body = (await response.json().catch(() => ({}))) as { error?: DocumentUploadError };
       return { ok: false, error: body.error ?? "network" };
     },
     async processing() {
-      const response = await ok(
-        await fetchImpl(`${base}/processing${chat ? `?chat=${encodeURIComponent(chat)}` : ""}`),
-      );
+      const query = new URLSearchParams();
+      if (chat) {
+        query.set("chat", chat);
+      }
+      if (conversation !== null) {
+        query.set("razgovor", String(conversation));
+      }
+      const search = query.toString();
+      const response = await ok(await fetchImpl(`${base}/processing${search ? `?${search}` : ""}`));
       return (await response.json()) as DocumentsProcessingResponse;
     },
     async list(colleagueId) {

@@ -54,21 +54,27 @@ async function readEvents(response: Response, onEvent: OnEvent): Promise<void> {
   }
 }
 
-/** `base` е адресът на чата: главният или отделният чат на колега (#67). */
+/**
+ * `base` е адресът на чата: главният или отделният чат на колега (#67). С `conversation`
+ * чатът е този разговор (#210), иначе е текущият. „Нов разговор“ винаги започва нов.
+ */
 export function createChatApi(
   fetchImpl: Fetch = (input, init) => fetch(input, init),
   base = "/api/chat",
+  conversation: number | null = null,
 ): ChatApi {
+  const at = (path: string) =>
+    `${base}${path}${conversation === null ? "" : `?razgovor=${conversation}`}`;
   return {
     async load() {
-      const response = await fetchImpl(base);
+      const response = await fetchImpl(at(""));
       if (!response.ok) {
         throw new Error(`Неочакван отговор от сървъра: ${response.status}`);
       }
       return ((await response.json()) as ChatHistoryResponse).messages;
     },
     async send(text, onEvent) {
-      const response = await fetchImpl(`${base}/messages`, {
+      const response = await fetchImpl(at("/messages"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ text } satisfies ChatSendRequest),
@@ -76,7 +82,7 @@ export function createChatApi(
       await readEvents(response, onEvent);
     },
     async retry(onEvent) {
-      await readEvents(await fetchImpl(`${base}/retry`, { method: "POST" }), onEvent);
+      await readEvents(await fetchImpl(at("/retry"), { method: "POST" }), onEvent);
     },
     async startNew() {
       const response = await fetchImpl(`${base}/new`, { method: "POST" });
@@ -89,6 +95,10 @@ export function createChatApi(
 
 export const chatApi: ChatApi = createChatApi();
 
+/** Главният чат в този разговор (#210). Без номер е текущият. */
+export const mainChatApi = (conversation: number | null): ChatApi =>
+  conversation === null ? chatApi : createChatApi(undefined, "/api/chat", conversation);
+
 /** Отделният чат на колегата: своя история, общи записи и памет с главния чат. */
-export const colleagueChatApi = (moduleId: string): ChatApi =>
-  createChatApi(undefined, `/api/chat/kolegi/${encodeURIComponent(moduleId)}`);
+export const colleagueChatApi = (moduleId: string, conversation: number | null = null): ChatApi =>
+  createChatApi(undefined, `/api/chat/kolegi/${encodeURIComponent(moduleId)}`, conversation);
