@@ -147,6 +147,18 @@ describe("промяна на запис", () => {
     expect(await entry.get(added.id)).toEqual(added);
     expect(await rowCounts()).toEqual(before);
   });
+
+  it("null за непознато поле се отказва и не оставя ред в историята (#86)", async () => {
+    const entry = await newModule();
+    const added = await run(entry, "2026-12-01", 5);
+    const before = await rowCounts();
+
+    const unknown = await failure(entry.update(added.id, { fields: { пулс: null } }, "user"));
+
+    expect(unknown.issues.map((issue) => issue.field)).toEqual(["пулс"]);
+    expect(await rowCounts()).toEqual(before);
+    expect((await entry.history(added.id)).map((change) => change.action)).toEqual(["create"]);
+  });
 });
 
 describe("показване", () => {
