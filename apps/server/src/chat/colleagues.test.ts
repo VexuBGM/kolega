@@ -6,7 +6,7 @@ import { BUILD_TOOL } from "../builder/names.ts";
 import { openDataEntry } from "../data/entry.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
-import { chatMessages, recordChanges, records } from "../db/schema.ts";
+import { recordChanges, records } from "../db/schema.ts";
 import { REMEMBER_TOOL } from "../memory/agent-memory.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fake.ts";
@@ -15,6 +15,8 @@ import { ensureSampleModule, loadModuleSpec } from "../modules/store.ts";
 import { ASK_TOOL, DESCRIBE_TOOL } from "./ask.ts";
 import { HANDOFF_TOOL, RETURN_TOOL } from "./colleagues.ts";
 import { PROPOSE_TOOL } from "./proposals.ts";
+import { addMessage } from "./store.ts";
+import { titlesIdle } from "./titles.ts";
 
 /** Втори колега за тестовете: до Треньора, с друг тип запис и други инструкции. */
 const FINANCES = `---
@@ -55,6 +57,8 @@ describe("колега в чата", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
   });
 
@@ -114,10 +118,10 @@ describe("колега в чата", () => {
 
   /** Прави колегата активен: последният отговор в разговора е негов. */
   async function activate(moduleId: string) {
-    await database.db.insert(chatMessages).values([
-      { ownerId: LOCAL_OWNER, role: "user", text: "Здравей" },
-      { ownerId: LOCAL_OWNER, role: "assistant", text: "Здрасти, тук съм.", moduleId },
-    ]);
+    await addMessage(database.db, LOCAL_OWNER, "user", "Здравей");
+    await addMessage(database.db, LOCAL_OWNER, "assistant", "Здрасти, тук съм.", {
+      colleague: { id: moduleId, name: "" },
+    });
   }
 
   async function addFinances() {

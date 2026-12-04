@@ -77,6 +77,20 @@ const openMenu = (page: Page) => page.getByRole("button", { name: "Отвори 
 const closeMenu = (page: Page) => page.getByRole("button", { name: "Затвори менюто" });
 const menuLink = (page: Page, name: string) => menu(page).getByRole("link", { name, exact: true });
 
+/**
+ * Чатът на колегата от менюто (#210): стрелката разгъва разговорите му, а линкът към текущия
+ * разговор (или „Чат с …“, докато няма разговори) води в отделния му чат.
+ */
+async function colleagueChatLink(page: Page, name: string) {
+  const toggle = menu(page).getByRole("button", { name: `Разговори с ${name}`, exact: true });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+  }
+  return menu(page)
+    .getByRole("list", { name: `Разговори с ${name}`, exact: true })
+    .locator('a[href$="/chat"]');
+}
+
 test.describe("390 px", () => {
   test.use({ viewport: phone });
 
@@ -189,7 +203,7 @@ test.describe("390 px", () => {
     await expect(menu(page)).toBeHidden();
 
     await openMenu(page).click();
-    await menuLink(page, "Чат с Треньор").click();
+    await (await colleagueChatLink(page, "Треньор")).click();
     await expect(page).toHaveURL(/\/kolegi\/[^/]+\/chat$/);
     await expect(page.getByRole("heading", { name: "Чат с Треньор" })).toBeVisible();
 
@@ -292,9 +306,13 @@ test.describe("1280 px", () => {
     await expect(page.getByTestId("panel-frame")).toBeVisible();
     await expect(menu(page)).toBeVisible();
 
-    await menuLink(page, "Чат с Треньор").click();
+    await (await colleagueChatLink(page, "Треньор")).click();
     await expect(page.getByRole("heading", { name: "Чат с Треньор" })).toBeVisible();
-    await expect(menuLink(page, "Чат с Треньор")).toHaveAttribute("aria-current", "page");
+    // Отвореният разговор е отбелязан. Без разговори редът „Чат с Треньор“ не е разговор.
+    const current = await colleagueChatLink(page, "Треньор");
+    if ((await current.textContent()) !== "Чат с Треньор") {
+      await expect(current).toHaveAttribute("aria-current", "true");
+    }
     await menuLink(page, "KOLEGA").click();
     await expect(page).toHaveURL("/");
 

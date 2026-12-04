@@ -4,6 +4,10 @@ import {
 } from "@/features/colleagues/ColleagueChatScreen";
 import { colleagueIdFromPath } from "@/features/colleagues/ColleagueList";
 import { ColleagueScreen } from "@/features/colleagues/ColleagueScreen";
+import {
+  ConversationsScreen,
+  conversationsChatFromPath,
+} from "@/features/colleagues/ConversationsScreen";
 import { documentPage } from "@/features/documents/pages";
 import { Home } from "@/features/home/Home";
 import { SETTINGS_PATH } from "@/features/layout/Screen";
@@ -21,6 +25,10 @@ export function App() {
   }
   if (window.location.pathname === PANEL_CATALOG_PATH) {
     return <PanelCatalog />;
+  }
+  const conversationsChat = conversationsChatFromPath(window.location.pathname);
+  if (conversationsChat !== undefined) {
+    return <ConversationsScreen chat={conversationsChat} />;
   }
   const chatId = colleagueChatIdFromPath(window.location.pathname);
   if (chatId) {

@@ -25,9 +25,14 @@ export const chatMessages = pgTable(
     buildId: integer("build_id"),
     /** Прегледът на панела от строенето под съобщението: ключът на сборката му (#63). */
     panelPreview: text("panel_preview"),
+    /** Разговорът, в който е съобщението (#210). */
+    conversationId: integer("conversation_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("chat_messages_owner_idx").on(table.ownerId, table.id)],
+  (table) => [
+    index("chat_messages_owner_idx").on(table.ownerId, table.id),
+    index("chat_messages_conversation_idx").on(table.conversationId, table.id),
+  ],
 );
 
 /**
@@ -45,19 +50,21 @@ export const userSettings = pgTable(
 );
 
 /**
- * Откъде започва текущият разговор във всеки чат (#180). Бутонът „Нов разговор“ записва
- * последното съобщение дотогава: по-старите остават в базата, но не се показват и не
- * отиват към модела. Липсващ ред значи, че чатът още не е започван наново.
+ * Разговорите във всеки чат (#210). „Нов разговор“ започва нов ред, а старите остават и се
+ * отварят от менюто. Текущият разговор на един чат е последният му ред (най-голямото `id`).
  */
-export const chatStarts = pgTable(
-  "chat_starts",
+export const conversations = pgTable(
+  "conversations",
   {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     ownerId: text("owner_id").notNull(),
     /** Модулът на колега с отделния му чат. Празен текст е главният чат. */
     chat: text("chat").notNull(),
-    /** Последното съобщение от стария разговор. Показват се само по-новите. */
-    afterMessageId: integer("after_message_id").notNull(),
+    /** Краткото заглавие от модела след първия отговор. Празно, докато го няма. */
+    title: text("title"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Кога е писано последно в разговора. */
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [primaryKey({ columns: [table.ownerId, table.chat] })],
+  (table) => [index("conversations_owner_chat_idx").on(table.ownerId, table.chat, table.id)],
 );

@@ -10,6 +10,7 @@ import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fak
 import { createModelLayer } from "../models/layer.ts";
 import { ensureSampleModule, loadModuleSpec } from "../modules/store.ts";
 import { HANDOFF_TOOL, RETURN_TOOL } from "./colleagues.ts";
+import { titlesIdle } from "./titles.ts";
 
 /** Втори колега: Треньорът не бива да стига до записите му. */
 const FINANCES = `---
@@ -45,6 +46,8 @@ describe("отделен чат на колегата", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
   });
 
