@@ -13,6 +13,7 @@ import { LOCAL_OWNER } from "../db/owner.ts";
 import { SpecError } from "../modules/spec.ts";
 import { loadModuleSpec } from "../modules/store.ts";
 import { cspOf, type PanelBuilder } from "./build.ts";
+import { createPanelLimiter, type PanelLimiter } from "./limits.ts";
 import { findModule, listModules, type OpenedPanel, openPanel, setPanelSource } from "./store.ts";
 import { callPanelTool } from "./tools.ts";
 
@@ -44,7 +45,8 @@ function toStatus(panel: OpenedPanel): PanelStatus {
  * Колегите и техните панели: списъкът, събраният панел, общият вход за действията
  * на панела и известията за промени по записите.
  */
-export function moduleRoutes(deps: { db: Db; buildPanel: PanelBuilder }) {
+export function moduleRoutes(deps: { db: Db; buildPanel: PanelBuilder; limiter?: PanelLimiter }) {
+  const limiter = deps.limiter ?? createPanelLimiter();
   const app = new Hono();
   // Засега потребителят е един и няма вход.
   const ownerId = LOCAL_OWNER;
@@ -105,7 +107,7 @@ export function moduleRoutes(deps: { db: Db; buildPanel: PanelBuilder }) {
 
   app.post("/:moduleId/panel/tools", async (c) => {
     const body: unknown = await c.req.json().catch(() => undefined);
-    const reply = await callPanelTool(deps.db, scopeOf(c.req.param("moduleId")), body);
+    const reply = await callPanelTool(deps.db, scopeOf(c.req.param("moduleId")), body, limiter);
     return c.json(reply.body, reply.status);
   });
 

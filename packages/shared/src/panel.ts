@@ -58,6 +58,10 @@ export type PanelToolErrorCode =
   | "invalid_record"
   | "invalid_query"
   | "not_found"
+  /** Панелът вика общия вход твърде често (#109). */
+  | "rate_limited"
+  /** Записът е по-голям от тавана (#109). */
+  | "too_large"
   /** Сървърът не отговаря. Това го казва приложението, не сървърът. */
   | "unavailable";
 

@@ -212,7 +212,12 @@ export async function searchDocuments(
   question: string,
   limit = SEARCH_RESULTS,
 ): Promise<Passage[]> {
-  const where = and(scopeWhere(scope), eq(documents.status, "ready"));
+  // Собственикът се проверява и в самите части, не само през `documents` (#165).
+  const where = and(
+    scopeWhere(scope),
+    eq(documents.status, "ready"),
+    eq(documentChunks.ownerId, scope.ownerId),
+  );
   const ranked: number[][] = [];
 
   if (embedder) {
@@ -276,7 +281,7 @@ export async function searchDocuments(
     })
     .from(documentChunks)
     .innerJoin(documents, eq(documents.id, documentChunks.documentId))
-    .where(inArray(documentChunks.id, best));
+    .where(and(inArray(documentChunks.id, best), eq(documentChunks.ownerId, scope.ownerId)));
   const byId = new Map(rows.map((row) => [row.id, row]));
   return best.flatMap((id) => {
     const row = byId.get(id);
