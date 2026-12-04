@@ -297,6 +297,21 @@ describe("търсене в големи документи", () => {
     ).toEqual([]);
   });
 
+  it("част с друг owner_id не се намира, дори документът ѝ да е на собственика (#165)", async () => {
+    const { app, documents } = appWith({
+      "plan.pdf": ["Седмица трета: интервали 6 по 400 метра."],
+    });
+    await upload(app, "plan.pdf", coachId);
+    await documents.idle();
+    const scope = { ownerId: LOCAL_OWNER, moduleId: coachId };
+    expect((await searchDocuments(database.db, fakeEmbedder, scope, "интервали")).length).toBe(1);
+
+    await database.db.update(documentChunks).set({ ownerId: "друг" });
+
+    expect(await searchDocuments(database.db, fakeEmbedder, scope, "интервали")).toEqual([]);
+    expect(await searchDocuments(database.db, null, scope, "интервали")).toEqual([]);
+  });
+
   it("изтрит документ изчезва веднага от резултатите и се връща с него", async () => {
     const { app, documents } = appWith({
       "plan.pdf": ["Седмица трета: интервали 6 по 400 метра."],
