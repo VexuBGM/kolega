@@ -4,6 +4,7 @@ import { DataError, openDataEntry } from "../data/entry.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import { loadModuleSpec, sampleSpecMarkdown } from "../modules/store.ts";
+import { createPanelLimiter, PANEL_MAX_RECORD_BYTES } from "./limits.ts";
 import { callPanelTool } from "./tools.ts";
 
 const FINANCE = `---
@@ -236,5 +237,59 @@ describe("панелът стига само до записите на своя
     expect(untouched.records[0]?.fields).toEqual({ сума: 120, бележка: "тайна" });
     expect(await finance.entry.history(expense.id)).toHaveLength(1);
     expect((await trainer.entry.list({ type: "тренировка" })).count).toBe(0);
+  });
+});
+
+describe("таван за един панел (#109)", () => {
+  const add = (fields: Record<string, unknown>) => ({
+    name: "records_add",
+    arguments: { type: "тренировка", fields },
+  });
+
+  it("панел, който вика входа в цикъл, получава отказ, а другият панел и самият колега остават използваеми", async () => {
+    const trainer = await newModule();
+    const finance = await newModule(FINANCE);
+    let time = 0;
+    const limiter = createPanelLimiter({ perMinute: 5, now: () => time });
+    const call = (scope: typeof trainer.scope, body: unknown) =>
+      callPanelTool(database.db, scope, body, limiter);
+
+    const replies = [];
+    for (let i = 0; i < 100; i++) {
+      replies.push(await call(trainer.scope, add(workout)));
+    }
+    const refused = replies.filter((reply) => reply.status === 429);
+    expect(replies.filter((reply) => reply.status === 200)).toHaveLength(5);
+    expect(refused).toHaveLength(95);
+    expect(errorOf(refused[0]?.body as PanelToolResponse)).toMatchObject({
+      code: "rate_limited",
+      message: expect.stringContaining("твърде често"),
+    });
+    // В базата има само приетите записи.
+    expect((await trainer.entry.list({ type: "тренировка" })).count).toBe(5);
+
+    // Друг колега не е засегнат, а след минута и този панел пак работи.
+    const other = await call(finance.scope, {
+      name: "records_add",
+      arguments: { type: "разход", fields: { сума: 1 } },
+    });
+    expect(other.status).toBe(200);
+    time = 60_000;
+    expect((await call(trainer.scope, add(workout))).status).toBe(200);
+  });
+
+  it("запис над 16 KB се отказва с причина и нищо не се записва", async () => {
+    const { scope, entry } = await newModule();
+    const big = await callPanelTool(
+      database.db,
+      scope,
+      add({ ...workout, вид: "а".repeat(PANEL_MAX_RECORD_BYTES) }),
+    );
+    expect(big.status).toBe(413);
+    expect(errorOf(big.body)).toMatchObject({
+      code: "too_large",
+      message: expect.stringContaining("16 KB"),
+    });
+    expect((await entry.list({ type: "тренировка" })).count).toBe(0);
   });
 });

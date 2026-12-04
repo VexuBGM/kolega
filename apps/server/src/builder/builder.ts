@@ -482,18 +482,21 @@ async function accept(ctx: BuilderContext, build: Build, withPanel: boolean): Pr
   if (base) {
     // Промяна (#64): нова версия от тази, от която е тръгнала, после махнатите полета изчезват.
     const scope = { ownerId: ctx.ownerId, moduleId: base.moduleId };
-    await addVersion(ctx.db, scope, {
-      markdown,
-      panelSource: panelSource ?? null,
-      parent: base.version,
-      summary: build.summary ?? build.request,
+    // Едната транзакция: ако махането на полетата се провали, новата версия също отпада (#167).
+    await ctx.db.transaction(async (tx) => {
+      await addVersion(tx, scope, {
+        markdown,
+        panelSource: panelSource ?? null,
+        parent: base.version,
+        summary: build.summary ?? build.request,
+      });
+      await dropRemovedFields(
+        tx,
+        scope,
+        parseModuleSpec(base.specMarkdown),
+        parseModuleSpec(markdown),
+      );
     });
-    await dropRemovedFields(
-      ctx.db,
-      scope,
-      parseModuleSpec(base.specMarkdown),
-      parseModuleSpec(markdown),
-    );
     await saveBuild(ctx.db, build.id, { state: "done" });
     const colleague = await changedColleague(ctx, build);
     return { text: t.builder.change.done(colleague.name), details: { colleague } };
