@@ -84,23 +84,35 @@ for (const size of [phone, laptop]) {
     await page.setViewportSize(size);
     const name = `Бегач ${randomUUID().slice(0, 6)}`;
     const moduleId = await createColleague(request, name);
-    const chatPath = `/kolegi/${encodeURIComponent(moduleId)}/chat`;
+    // Чатът на екрана на колегата е неговият (#212): там се започват и разговорите му.
+    const screenPath = `/kolegi/${encodeURIComponent(moduleId)}`;
     const apiPath = `/api/chat/kolegi/${moduleId}`;
+    const dock = page.getByTestId("chat-dock");
 
-    await page.goto(chatPath);
-    await expect(page.getByRole("heading", { name: `Чат с ${name}` })).toBeVisible();
+    await page.goto(`${screenPath}?chat`);
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    await expect(dock).toHaveAttribute("data-open", "true");
     await say(page, "Седмична тренировка за събота, моля");
     await startNew(page, apiPath);
     await say(page, "Бюджет за ноември");
     await startNew(page, apiPath);
     await say(page, "План за бягане до май");
     // Заглавието е от модела: първите думи на първото съобщение при фалшивия модел.
-    const header = page.locator("main header");
-    await expect(header.getByText("План за бягане до")).toBeVisible();
+    await expect(dock.getByText("План за бягане до", { exact: true })).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await page.screenshot({ path: `${SHOTS}/212-ekran-kolega-${size.width}.png` });
+    if (size.width < 1024) {
+      // Лентата долу на телефон показва чата на колегата (#198, #212).
+      await page.getByRole("button", { name: "Затвори чата" }).click();
+      const bar = page.getByRole("button", { name: /Отвори чата/ });
+      await expect(bar).toContainText(name);
+      await expect(bar).toContainText("План за бягане до май");
+      await page.screenshot({ path: `${SHOTS}/212-lenta-${size.width}.png` });
+    }
 
     for (const theme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: theme });
-      await page.goto(chatPath);
+      await page.goto(screenPath);
       const menu = await openMenu(page);
       const toggle = menu.getByRole("button", { name: `Разговори с ${name}` });
       if ((await toggle.getAttribute("aria-expanded")) !== "true") {
@@ -122,16 +134,15 @@ for (const size of [phone, laptop]) {
       await page.screenshot({ path: `${SHOTS}/210-menyu-${theme}-${size.width}.png` });
 
       await list.getByRole("link", { name: "Седмична тренировка за събота" }).click();
-      await expect(page).toHaveURL(/razgovor=\d+/);
-      const note = page.getByRole("note");
+      await expect(page).toHaveURL(new RegExp(`${screenPath}\\?razgovor=\\d+$`));
+      await expect(dock).toHaveAttribute("data-open", "true");
+      const note = dock.getByRole("note");
       await expect(note).toContainText("Разговор от");
+      await expect(dock.getByText("Седмична тренировка за събота", { exact: true })).toBeVisible();
       await expect(
-        page.locator("main header").getByText("Седмична тренировка за събота"),
+        dock.getByText("Седмична тренировка за събота, моля", { exact: true }),
       ).toBeVisible();
-      await expect(
-        page.getByText("Седмична тренировка за събота, моля", { exact: true }),
-      ).toBeVisible();
-      await expect(page.getByText("План за бягане до май", { exact: true })).toHaveCount(0);
+      await expect(dock.getByText("План за бягане до май", { exact: true })).toHaveCount(0);
       await expectNoSidewaysScroll(page);
       await page.screenshot({ path: `${SHOTS}/210-star-${theme}-${size.width}.png` });
     }
@@ -144,11 +155,16 @@ for (const size of [phone, laptop]) {
       page.getByText("Седмична тренировка за събота, моля", { exact: true }),
     ).toBeVisible();
 
-    // „Към днешния“ води към последния разговор.
-    await page.getByRole("note").getByRole("link", { name: "Към днешния" }).click();
-    await expect(page).toHaveURL(new RegExp(`${chatPath}$`));
-    await expect(page.getByText("План за бягане до май", { exact: true })).toBeVisible();
-    await expect(page.getByRole("note")).toHaveCount(0);
+    // „Към днешния“ води към последния разговор, на екрана на колегата.
+    await dock.getByRole("note").getByRole("link", { name: "Към днешния" }).click();
+    await expect(page).toHaveURL(new RegExp(`${screenPath}$`));
+    // Чатът е отворен веднага, и на телефон.
+    await expect(dock).toHaveAttribute("data-open", "true");
+    await expect(dock.getByText("План за бягане до май", { exact: true })).toBeVisible();
+    await expect(dock.getByRole("note")).toHaveCount(0);
+    if (size.width < 1024) {
+      await page.getByRole("button", { name: "Затвори чата" }).click();
+    }
 
     // „Всички (3)“ води към пълния списък със заглавия и дати.
     await page.emulateMedia({ colorScheme: "light" });

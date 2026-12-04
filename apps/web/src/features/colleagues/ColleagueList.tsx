@@ -12,8 +12,15 @@ const COLLEAGUE_PREFIX = "/kolegi/";
 export const colleaguePath = (moduleId: string) =>
   `${COLLEAGUE_PREFIX}${encodeURIComponent(moduleId)}`;
 
-/** Адресът на отделния чат на колегата (#67). */
+/** Адресът на отделния чат на колегата на цял екран (#67). */
 export const colleagueChatPath = (moduleId: string) => `${colleaguePath(moduleId)}/chat`;
+
+/**
+ * Къде се отварят разговорите на чат (#212): на колега е екранът му, защото чатът там е
+ * неговият; на KOLEGA е началният екран.
+ */
+export const conversationHome = (chat: string | null) =>
+  chat === null ? "/" : colleaguePath(chat);
 
 /** Адресът на пълния списък с разговори на чат (#210). `null` е главният чат с KOLEGA. */
 export const conversationsPath = (chat: string | null) =>
@@ -165,9 +172,9 @@ export function ChatGroup(props: {
             </li>
           ))}
           {total === 0 && props.chat !== null && (
-            // Колега без разговори: пътят към чата му е тук.
+            // Колега без разговори: пътят към чата му е тук, на екрана му с отворен чат.
             <li>
-              <a href={props.chatPath} className={sub}>
+              <a href={`${props.chatPath}?chat`} className={sub}>
                 <span className={subText}>{t.colleagues.chatTitle(props.name)}</span>
               </a>
             </li>
@@ -244,7 +251,7 @@ export function ColleagueList({
             description={module.description}
             current={module.id === current}
             chat={module.id}
-            chatPath={colleagueChatPath(module.id)}
+            chatPath={conversationHome(module.id)}
             conversations={conversations.filter((item) => item.chat === module.id)}
             open={open}
             expanded={state.isOpen(module.id)}

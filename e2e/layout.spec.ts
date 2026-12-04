@@ -78,8 +78,8 @@ const closeMenu = (page: Page) => page.getByRole("button", { name: "Затвор
 const menuLink = (page: Page, name: string) => menu(page).getByRole("link", { name, exact: true });
 
 /**
- * Чатът на колегата от менюто (#210): стрелката разгъва разговорите му, а линкът към текущия
- * разговор (или „Чат с …“, докато няма разговори) води в отделния му чат.
+ * Чатът на колегата от менюто (#210, #212): стрелката разгъва разговорите му, а първият ред
+ * (последният разговор или „Чат с …“, докато няма разговори) води на екрана му с неговия чат.
  */
 async function colleagueChatLink(page: Page, name: string) {
   const toggle = menu(page).getByRole("button", { name: `Разговори с ${name}`, exact: true });
@@ -88,7 +88,8 @@ async function colleagueChatLink(page: Page, name: string) {
   }
   return menu(page)
     .getByRole("list", { name: `Разговори с ${name}`, exact: true })
-    .locator('a[href$="/chat"]');
+    .getByRole("link")
+    .first();
 }
 
 test.describe("390 px", () => {
@@ -204,8 +205,13 @@ test.describe("390 px", () => {
 
     await openMenu(page).click();
     await (await colleagueChatLink(page, "Треньор")).click();
-    await expect(page).toHaveURL(/\/kolegi\/[^/]+\/chat$/);
-    await expect(page.getByRole("heading", { name: "Чат с Треньор" })).toBeVisible();
+    await expect(page).toHaveURL(/\/kolegi\/[^/?]+(\?razgovor=\d+)?$/);
+    // Чатът на екрана е на Треньора (#212).
+    await expect(page.getByTestId("chat-dock").getByText("Треньор").first()).toBeAttached();
+    // Отвореният чат на телефон е лист: затваря се, преди да се отвори менюто.
+    if ((await page.getByTestId("chat-dock").getAttribute("data-open")) === "true") {
+      await page.keyboard.press("Escape");
+    }
 
     await openMenu(page).click();
     await menuLink(page, "KOLEGA").click();
@@ -307,7 +313,8 @@ test.describe("1280 px", () => {
     await expect(menu(page)).toBeVisible();
 
     await (await colleagueChatLink(page, "Треньор")).click();
-    await expect(page.getByRole("heading", { name: "Чат с Треньор" })).toBeVisible();
+    await expect(page).toHaveURL(/\/kolegi\/[^/?]+(\?razgovor=\d+)?$/);
+    await expect(page.getByTestId("chat-dock")).toContainText("Треньор");
     // Отвореният разговор е отбелязан. Без разговори редът „Чат с Треньор“ не е разговор.
     const current = await colleagueChatLink(page, "Треньор");
     if ((await current.textContent()) !== "Чат с Треньор") {

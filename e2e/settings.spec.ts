@@ -123,12 +123,13 @@ test("отварям чата на колегата по адреса му: съ
     .getByRole("button", { name: `Разговори с ${name}`, exact: true })
     .click();
   await colleagueLink(page, `Чат с ${name}`).click();
-  await expect(page).toHaveURL(`/kolegi/${encodeURIComponent(moduleId)}/chat`);
-  await expect(page.getByRole("heading", { name: `Чат с ${name}` })).toBeVisible();
+  // Чатът е на екрана на колегата и е неговият (#212).
+  await expect(page).toHaveURL(`/kolegi/${encodeURIComponent(moduleId)}`);
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 
   await page.getByRole("textbox", { name: "Съобщение" }).fill(text);
   await page.getByRole("button", { name: "Изпрати" }).click();
-  const shown = page.getByTestId("chat-message");
+  const shown = page.getByTestId("chat-dock").getByTestId("chat-message");
   await expect(shown).toHaveCount(2);
   await expect(shown.last()).toHaveAttribute("data-role", "assistant");
   await expect(shown.last()).toContainText(name);
