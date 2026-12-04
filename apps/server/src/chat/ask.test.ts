@@ -6,7 +6,7 @@ import { BUILD_TOOL } from "../builder/names.ts";
 import { openDataEntry } from "../data/entry.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
-import { chatMessages, records } from "../db/schema.ts";
+import { records } from "../db/schema.ts";
 import { REMEMBER_TOOL } from "../memory/agent-memory.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fake.ts";

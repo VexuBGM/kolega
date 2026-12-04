@@ -11,7 +11,7 @@ import { openDataEntry } from "../data/entry.ts";
 import { onRecordChange, type RecordEvent } from "../data/events.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
-import { chatMessages, proposals, records } from "../db/schema.ts";
+import { proposals, records } from "../db/schema.ts";
 import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeCall, type FakeReply } from "../models/fake.ts";
 import { createModelLayer } from "../models/layer.ts";
