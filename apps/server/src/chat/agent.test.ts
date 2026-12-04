@@ -231,21 +231,45 @@ describe("цикъл на агента", () => {
     expect(parts.join("")).toBe("Започвам");
   });
 
-  it("спира с грешка, ако моделът не спира да вика tools", async () => {
+  it("на последната стъпка моделът отговаря без нови tools, вместо грешка", async () => {
     const again = { toolCalls: [{ toolName: "събери", input: { a: 1, b: 1 } }] };
-    const { model, calls } = fakeModel([again, again, again, again]);
-    const { tool } = sumTool();
+    const { model, calls } = fakeModel([again, again, "Събрах каквото успях."]);
+    const { tool, inputs } = sumTool();
 
-    await expect(
-      runAgent({
-        model,
-        instructions: "",
-        messages: question,
-        tools: { събери: tool },
-        maxSteps: 3,
-      }),
-    ).rejects.toThrow("3");
-    expect(calls).toHaveLength(3);
+    const result = await runAgent({
+      model,
+      instructions: "",
+      messages: question,
+      tools: { събери: tool },
+      maxSteps: 3,
+    });
+
+    expect(result.text).toBe("Събрах каквото успях.");
+    expect(result.steps).toBe(3);
+    expect(inputs).toHaveLength(2);
+    expect(calls.map((call) => call.options.toolChoice?.type)).toEqual(["auto", "auto", "none"]);
+  });
+
+  it("стъпка с едно вярно и едно грешно извикване не се брои за сгрешена", async () => {
+    const mixed = {
+      toolCalls: [
+        { toolName: "събери", input: { a: 2, b: 3 } },
+        { toolName: "събери", input: { a: "две", b: 3 } },
+      ],
+    };
+    const { model } = fakeModel([mixed, mixed, mixed, mixed, "Точно 5."]);
+    const { tool, inputs } = sumTool();
+
+    const result = await runAgent({
+      model,
+      instructions: "",
+      messages: question,
+      tools: { събери: tool },
+      maxSteps: 6,
+    });
+
+    expect(result.text).toBe("Точно 5.");
+    expect(inputs).toHaveLength(4);
   });
 
   it("събира изразходваните tokens от всички стъпки", async () => {
