@@ -18,6 +18,7 @@ import { createModelLayer } from "../models/layer.ts";
 import { loadModuleSpec } from "../modules/store.ts";
 import { decideProposal, PROPOSE_TOOL } from "./proposals.ts";
 import { addMessage } from "./store.ts";
+import { titlesIdle } from "./titles.ts";
 
 const TEACHER = `---
 name: Учител
@@ -89,6 +90,8 @@ describe("предложения между колегите", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
   });
 

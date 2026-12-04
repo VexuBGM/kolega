@@ -27,6 +27,7 @@ vi.mock("./change.ts", async (original) => {
   return { ...actual, dropRemovedFields: vi.fn(actual.dropRemovedFields) };
 });
 
+import { titlesIdle } from "../chat/titles.ts";
 import { FINISH_TOOL, PANEL_TOOL, UPDATE_TOOL } from "./names.ts";
 
 /**
@@ -88,6 +89,8 @@ describe("промяна и отмяна на готов колега", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
   });
 

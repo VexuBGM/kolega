@@ -2,6 +2,7 @@ import type { ChatHistoryResponse, ChatMessage, ChatStreamEvent } from "@kolega/
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { RETURN_TOOL } from "../chat/colleagues.ts";
+import { titlesIdle } from "../chat/titles.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import { builds, records } from "../db/schema.ts";
@@ -58,6 +59,8 @@ describe("строителят", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
   });
 

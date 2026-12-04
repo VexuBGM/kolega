@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
+import { titlesIdle } from "./chat/titles.ts";
 import { loadConfig } from "./config.ts";
 import { type Database, migrateDatabase, openDatabase } from "./db/client.ts";
 import { startServer } from "./server.ts";
@@ -33,6 +34,8 @@ describe("сървърът поднася и приложението (един 
   });
 
   afterAll(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
     rmSync(webDir, { recursive: true, force: true });
     rmSync(outside, { recursive: true, force: true });

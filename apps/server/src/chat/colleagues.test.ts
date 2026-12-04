@@ -16,6 +16,7 @@ import { ASK_TOOL, DESCRIBE_TOOL } from "./ask.ts";
 import { HANDOFF_TOOL, RETURN_TOOL } from "./colleagues.ts";
 import { PROPOSE_TOOL } from "./proposals.ts";
 import { addMessage } from "./store.ts";
+import { titlesIdle } from "./titles.ts";
 
 /** Втори колега за тестовете: до Треньора, с друг тип запис и други инструкции. */
 const FINANCES = `---
@@ -56,6 +57,8 @@ describe("колега в чата", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
   });
 

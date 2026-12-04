@@ -16,6 +16,7 @@ import { ASK_TOOL, DESCRIBE_TOOL, MAX_ASKS } from "./ask.ts";
 import { HANDOFF_TOOL, RETURN_TOOL } from "./colleagues.ts";
 import { PROPOSE_TOOL } from "./proposals.ts";
 import { addMessage } from "./store.ts";
+import { titlesIdle } from "./titles.ts";
 
 const ORGANIZER = `---
 name: Организатор
@@ -76,6 +77,8 @@ describe("въпрос към колега", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
   });
 

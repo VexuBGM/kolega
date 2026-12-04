@@ -15,6 +15,7 @@ import { ensureSampleModule } from "../modules/store.ts";
 import { HANDOFF_TOOL } from "./colleagues.ts";
 import { INTRO_MESSAGE } from "./kolega.ts";
 import { addMessage } from "./store.ts";
+import { titlesIdle } from "./titles.ts";
 
 const TODAY = new Date(2026, 11, 3, 9, 0);
 const OLD = "Старото съобщение от вчера.";
@@ -34,6 +35,8 @@ describe("нов разговор", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
   });
 

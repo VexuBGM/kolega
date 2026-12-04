@@ -11,6 +11,7 @@ import { createFakeProvider, type FakeAnswer, type FakeCall } from "../models/fa
 import { createModelLayer } from "../models/layer.ts";
 import { DEFAULT_VOICE, VOICE_SETTING } from "./kolega.ts";
 import { addMessage } from "./store.ts";
+import { titlesIdle } from "./titles.ts";
 
 const EXAMPLES = ["Треньор", "Финанси", "Организатор"];
 
@@ -23,6 +24,8 @@ describe("чат с KOLEGA", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
   });
 

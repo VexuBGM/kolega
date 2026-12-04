@@ -2,6 +2,7 @@ import type { ChatStreamEvent, MemoryResponse } from "@kolega/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { HANDOFF_TOOL } from "../chat/colleagues.ts";
+import { titlesIdle } from "../chat/titles.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import { chatMessages } from "../db/schema.ts";
@@ -43,6 +44,8 @@ describe("памет на KOLEGA и на колегите", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
   });
 

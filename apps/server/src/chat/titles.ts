@@ -80,10 +80,16 @@ export async function nameConversation(
   if (userIndex < 0 || !user || !reply) {
     return;
   }
+  let model: ReturnType<ModelLayer["modelFor"]>;
   try {
-    const models = await modelsOf(deps.db, deps.models, ownerId);
+    model = (await modelsOf(deps.db, deps.models, ownerId)).modelFor("kolega");
+  } catch {
+    // Без модел за KOLEGA няма заглавие: менюто показва началото на първото съобщение.
+    return;
+  }
+  try {
     const { text } = await generateText({
-      model: models.modelFor("kolega"),
+      model,
       // Заглавието не е важно колкото отговора: без повторни опити.
       maxRetries: 0,
       system: t.conversation.titleInstructions,

@@ -92,6 +92,8 @@ describe("migration на старите разговори", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
     await rm(dir, { recursive: true, force: true });
   });
@@ -179,6 +181,8 @@ describe("разговори", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
     await rm(dir, { recursive: true, force: true });
   });
