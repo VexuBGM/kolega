@@ -11,12 +11,11 @@ export const bg = {
     loading: "Зареждам разговора…",
     inputLabel: "Съобщение",
     placeholder: "Напиши съобщение…",
-    send: "Изпрати",
     writing: "KOLEGA пише…",
     /** Докато пише колега, а не KOLEGA. */
     colleagueWriting: (name: string) => `${name} пише…`,
-    /** Името на групата бутони, с които се избира колега. */
-    choose: "Избери колега",
+    /** Името на групата бутони за избор под съобщение: колега, подробност, „Изглежда добре“. */
+    choose: "Избери отговор",
     /** Кратък ред, когато колега (или KOLEGA) пита друг колега. */
     asked: (from: string, to: string) => `${from} попита ${to}`,
     asks: "Попитани колеги",
@@ -34,6 +33,8 @@ export const bg = {
     title: "Колеги",
     loading: "Зареждам…",
     missing: "Няма такъв колега.",
+    /** Под заглавието на чата с id, което го няма. */
+    missingHint: "Избери колега от менюто.",
     failed: "Не успях да заредя колегата. Опитай пак.",
     chatTitle: (name: string) => `Чат с ${name}`,
     chatIntro: (name: string) =>
@@ -88,7 +89,6 @@ export const bg = {
     restoreVersionYes: "Да, върни",
     versionsFailed: "Версиите не можаха да се заредят.",
     link: "Настройки",
-    back: "Към чата",
     title: "Настройки",
     memory: "Памет",
     memoryIntro:

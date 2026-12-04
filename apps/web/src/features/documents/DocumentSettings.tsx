@@ -145,9 +145,9 @@ export function DocumentSettings({
 
   return (
     <>
-      <h3 id="dokumenti" className="font-semibold text-lg">
+      <h2 id="dokumenti" className="font-semibold text-lg">
         {t.documents.documents}
-      </h3>
+      </h2>
       <p className="text-muted-foreground">{t.documents.settingsIntro}</p>
       {list?.map((colleague) => (
         <ColleagueDocuments key={colleague.id} id={colleague.id} api={api} />

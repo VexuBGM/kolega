@@ -135,3 +135,30 @@ test("отварям чата на колегата по адреса му: съ
   await page.reload();
   await expect(shown.first()).toContainText(text);
 });
+
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+]) {
+  test(`настройките имат менюто вляво като другите екрани (${size.width} px)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto("/nastroiki");
+    await expect(page.getByRole("heading", { level: 1, name: "Настройки" })).toBeVisible();
+    // Горната лента с линк назад я няма.
+    await expect(page.getByRole("link", { name: "Към чата" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Отвори менюто" }).click();
+    const menu = page.getByRole("complementary", { name: "Меню" });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("link", { name: "Настройки" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    // Менюто на телефон излиза с кратка анимация.
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `e2e/screenshots/179-nastroiki-${size.width}.png` });
+
+    await menu.getByRole("link", { name: "KOLEGA", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+  });
+}

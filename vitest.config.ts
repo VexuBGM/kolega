@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
-import { setupFiles, timeouts } from "./vitest.shared.ts";
+import { domSetupFiles, setupFiles, timeouts } from "./vitest.shared.ts";
 
 export default defineConfig({
   test: {
@@ -30,7 +30,7 @@ export default defineConfig({
           name: "panel",
           environment: "jsdom",
           include: ["packages/panel/src/**/*.test.{ts,tsx}"],
-          setupFiles,
+          setupFiles: domSetupFiles,
           ...timeouts,
         },
       },
@@ -43,7 +43,7 @@ export default defineConfig({
           name: "web",
           environment: "jsdom",
           include: ["apps/web/src/**/*.test.{ts,tsx}"],
-          setupFiles,
+          setupFiles: domSetupFiles,
           ...timeouts,
         },
       },
