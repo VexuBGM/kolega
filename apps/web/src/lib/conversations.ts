@@ -86,9 +86,12 @@ export function conversationFromLocation(search = window.location.search): numbe
   return raw && /^\d+$/.test(raw) ? Number(raw) : null;
 }
 
-/** Адресът на чата с отворен разговор. Без номер е текущият разговор. */
+/**
+ * Адресът на чата с отворен разговор. Без номер е текущият разговор. И в двата случая чатът
+ * е отворен веднага, и на телефон (#212).
+ */
 export function withConversation(path: string, id: number | null): string {
-  return id === null ? path : `${path}?${CONVERSATION_PARAM}=${id}`;
+  return id === null ? `${path}?chat` : `${path}?${CONVERSATION_PARAM}=${id}`;
 }
 
 /** Какво се показва за разговора: заглавието, а докато го няма, началото на първото съобщение. */

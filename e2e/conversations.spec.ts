@@ -158,10 +158,8 @@ for (const size of [phone, laptop]) {
     // „Към днешния“ води към последния разговор, на екрана на колегата.
     await dock.getByRole("note").getByRole("link", { name: "Към днешния" }).click();
     await expect(page).toHaveURL(new RegExp(`${screenPath}$`));
-    if (size.width < 1024) {
-      // На телефон чатът е лист: отваря се от лентата долу.
-      await page.getByRole("button", { name: /Отвори чата/ }).click();
-    }
+    // Чатът е отворен веднага, и на телефон.
+    await expect(dock).toHaveAttribute("data-open", "true");
     await expect(dock.getByText("План за бягане до май", { exact: true })).toBeVisible();
     await expect(dock.getByRole("note")).toHaveCount(0);
     if (size.width < 1024) {

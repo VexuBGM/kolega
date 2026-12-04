@@ -26,6 +26,7 @@ import {
   announceConversations,
   CONVERSATION_PARAM,
   conversationFromLocation,
+  withConversation,
 } from "@/lib/conversations";
 import { createDocumentsApi, documentsApi } from "@/lib/documents-api";
 import { fetchModules } from "@/lib/modules-api";
@@ -332,7 +333,10 @@ export function Screen(props: {
                   </button>
                 </div>
                 {newChat.failure}
-                <OldConversationNote conversation={shown} todayHref={window.location.pathname} />
+                <OldConversationNote
+                  conversation={shown}
+                  todayHref={withConversation(window.location.pathname, null)}
+                />
                 <Chat
                   key={`${conversation}-${newChat.chatKey}`}
                   api={linkedApi}

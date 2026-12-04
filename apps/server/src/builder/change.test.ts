@@ -540,4 +540,17 @@ describe("промяна и отмяна на готов колега", () => {
     const history = (await (await app.request(chat)).json()) as { messages: ChatMessage[] };
     expect(history.messages.map((message) => message.text)).toContain("2 литра");
   });
+
+  it("строене за колегата, започнато в главния чат, не влиза в неговия чат (#212)", async () => {
+    await database.db.insert(builds).values({
+      ownerId: LOCAL_OWNER,
+      request: "Добави вода.",
+      state: "open",
+      spec: {},
+      moduleId,
+      baseVersion: 1,
+    });
+    expect((await openBuild(database.db, LOCAL_OWNER))?.moduleId).toBe(moduleId);
+    expect(await openBuild(database.db, LOCAL_OWNER, moduleId)).toBeUndefined();
+  });
 });

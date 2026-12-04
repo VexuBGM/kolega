@@ -101,7 +101,7 @@ describe("разговорите в менюто (#210)", () => {
       t.conversations.all(5),
     ]);
     // Текущият разговор се отваря без номер, старият с номер.
-    expect(links[0]?.getAttribute("href")).toBe("/");
+    expect(links[0]?.getAttribute("href")).toBe("/?chat");
     expect(links[1]?.getAttribute("href")).toBe("/?razgovor=2");
     expect(links[3]?.getAttribute("href")).toBe("/razgovori");
   });
@@ -243,7 +243,7 @@ describe("пълният списък (#210)", () => {
     const rows = within(list).getAllByRole("link");
     expect(rows).toHaveLength(6);
     expect(rows[0]?.textContent).toBe(`Седмична тренировка${t.conversations.current}`);
-    expect(rows[0]?.getAttribute("href")).toBe("/kolegi/m-1");
+    expect(rows[0]?.getAttribute("href")).toBe("/kolegi/m-1?chat");
     expect(rows[5]?.textContent).toBe(
       `Първа тренировка${conversationWhen("2026-12-01T09:00:00.000Z", new Date(), "вчера")}`,
     );
