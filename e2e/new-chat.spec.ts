@@ -150,4 +150,25 @@ test("главният чат с KOLEGA започва наново (390 и 1280
   await expect(dock.getByTestId("chat-message")).toHaveCount(2);
   await expect(page.getByText(old)).toHaveCount(0);
   await page.screenshot({ path: `${SHOTS}/180-kolega-glaven-1280.png` });
+
+  // Старият разговор не е изгубен (#210): в менюто е под KOLEGA и се отваря в чата.
+  for (const size of [laptop, phone]) {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    const menu = page.getByRole("complementary", { name: "Меню" });
+    if (!(await menu.isVisible())) {
+      await page.getByRole("button", { name: "Отвори менюто" }).click();
+    }
+    const kolega = menu.getByRole("list", { name: "Разговори с KOLEGA" });
+    // Старият разговор е този преди „Нов разговор“. Заглавието му е от първото съобщение в
+    // него, а то може да е от друг тест, затова се търси по адреса.
+    await kolega.locator('a[href^="/?razgovor="]').first().click();
+    await expect(page).toHaveURL(/razgovor=\d+/);
+    await expect(dock).toHaveAttribute("data-open", "true");
+    await expect(dock.getByRole("note")).toContainText("Разговор от");
+    await expect(dock.getByText(old, { exact: true })).toBeVisible();
+    await expect(dock.getByText("Здрасти отново.", { exact: true })).toHaveCount(0);
+    await expectNoSidewaysScroll(page);
+    await page.screenshot({ path: `${SHOTS}/210-kolega-star-${size.width}.png` });
+  }
 });

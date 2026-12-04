@@ -115,9 +115,13 @@ test("отварям чата на колегата по адреса му: съ
   const moduleId = await createColleague(request, name);
   const text = `Само за теб ${randomUUID().slice(0, 8)}`;
 
-  // Входът към отделния чат е в менюто, под името на колегата (#172).
+  // Входът към отделния чат е в менюто, под името на колегата (#172): разгъва се със стрелката (#210).
   await page.goto("/");
   await page.getByRole("button", { name: "Отвори менюто" }).click();
+  await page
+    .getByRole("navigation", { name: "Колеги" })
+    .getByRole("button", { name: `Разговори с ${name}`, exact: true })
+    .click();
   await colleagueLink(page, `Чат с ${name}`).click();
   await expect(page).toHaveURL(`/kolegi/${encodeURIComponent(moduleId)}/chat`);
   await expect(page.getByRole("heading", { name: `Чат с ${name}` })).toBeVisible();

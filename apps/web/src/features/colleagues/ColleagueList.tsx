@@ -75,8 +75,11 @@ export function useExpanded() {
 
 const row =
   "flex min-h-control min-w-0 flex-1 items-center gap-2 rounded-lg px-2 font-semibold text-muted-foreground text-sm hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground";
+/** Ред под чата: текстът започва точно под името (аватарът и разстоянието до името). */
 const sub =
-  "block h-[34px] truncate rounded-lg pr-2 pl-10 text-muted-foreground text-sm leading-[34px] hover:bg-muted hover:text-foreground aria-[current=true]:bg-muted aria-[current=true]:font-semibold aria-[current=true]:text-foreground";
+  "flex min-h-8 items-center rounded-lg py-1 pr-2 pl-8 text-muted-foreground text-sm hover:bg-muted hover:text-foreground aria-[current=true]:bg-muted aria-[current=true]:font-semibold aria-[current=true]:text-foreground";
+/** Текстът в реда: отстъпът довършва подравняването с името. */
+const subText = "block min-w-0 truncate pl-2";
 
 function Chevron(props: { open: boolean }) {
   return (
@@ -155,7 +158,7 @@ export function ChatGroup(props: {
                 title={conversationLabel(item)}
                 className={sub}
               >
-                {conversationLabel(item)}
+                <span className={subText}>{conversationLabel(item)}</span>
               </a>
             </li>
           ))}
@@ -163,13 +166,13 @@ export function ChatGroup(props: {
             // Колега без разговори: пътят към чата му е тук.
             <li>
               <a href={props.chatPath} className={sub}>
-                {t.colleagues.chatTitle(props.name)}
+                <span className={subText}>{t.colleagues.chatTitle(props.name)}</span>
               </a>
             </li>
           )}
           {total === 0 && props.chat === null && (
             <li className={cn(sub, "hover:bg-transparent hover:text-muted-foreground")}>
-              {t.conversations.empty}
+              <span className={subText}>{t.conversations.empty}</span>
             </li>
           )}
           {total > 0 && (
@@ -178,7 +181,7 @@ export function ChatGroup(props: {
                 href={conversationsPath(props.chat)}
                 className={cn(sub, "font-semibold text-primary-text hover:text-primary-text")}
               >
-                {t.conversations.all(total)}
+                <span className={subText}>{t.conversations.all(total)}</span>
               </a>
             </li>
           )}

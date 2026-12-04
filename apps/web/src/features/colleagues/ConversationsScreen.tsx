@@ -79,7 +79,7 @@ export function ConversationsScreen(props: {
                         <a
                           href={withConversation(chatPath, item.current ? null : item.id)}
                           aria-current={item.current ? "true" : undefined}
-                          className="flex min-h-control items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-muted aria-[current=true]:bg-muted focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-2"
+                          className="flex min-h-control items-center gap-3 rounded-lg px-3 py-2 hover:bg-muted aria-[current=true]:bg-muted focus-visible:outline-2 focus-visible:outline-foreground focus-visible:outline-offset-2"
                         >
                           <span className="min-w-0 flex-1 truncate font-semibold text-sm">
                             {conversationLabel(item)}
