@@ -56,6 +56,22 @@ function errorOf(body: PanelToolResponse) {
 const workout = { дата: "2026-11-30", вид: "бягане", километри: 5 };
 
 describe("действията на панела", () => {
+  it("панелът чете целта, която колегата е записал като запис от тип goal", async () => {
+    const { scope, entry } = await newModule();
+    await entry.add(
+      { type: "goal", fields: { name: "3 бягания седмично", status: "active" } },
+      "colleague",
+    );
+
+    const reply = await callPanelTool(database.db, scope, {
+      name: "records_list",
+      arguments: { type: "goal", where: { status: "active" } },
+    });
+    expect(reply.status).toBe(200);
+    const list = resultOf<PanelListResult>(JSON.parse(JSON.stringify(reply.body)));
+    expect(list.records.map((record) => record.fields.name)).toEqual(["3 бягания седмично"]);
+  });
+
   it("records_list връща записите на колегата от базата", async () => {
     const { scope, entry } = await newModule();
     await entry.add({ type: "тренировка", fields: workout }, "colleague");
