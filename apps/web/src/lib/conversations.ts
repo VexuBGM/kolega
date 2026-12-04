@@ -32,7 +32,7 @@ export const TITLE_RETRY_MS = [1500, 4000, 10000];
 const TITLE_WAIT_MS = 60_000;
 
 /** Има разговор, писан току-що, който още е без заглавие. */
-function awaitsTitle(list: ChatConversation[], now = Date.now()): boolean {
+export function awaitsTitle(list: ChatConversation[], now = Date.now()): boolean {
   return list.some(
     (item) => item.title === null && now - new Date(item.updatedAt).getTime() < TITLE_WAIT_MS,
   );

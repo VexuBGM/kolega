@@ -7,7 +7,12 @@ import { ConversationsScreen } from "@/features/colleagues/ConversationsScreen";
 import { t } from "@/i18n/bg";
 import type { ChatApi } from "@/lib/chat-api";
 import { createChatApi } from "@/lib/chat-api";
-import { conversationLabel, conversationWhen, useConversations } from "@/lib/conversations";
+import {
+  awaitsTitle,
+  conversationLabel,
+  conversationWhen,
+  useConversations,
+} from "@/lib/conversations";
 import { MenuShell } from "./Menu";
 
 const modules: ModuleSummary[] = [
@@ -193,12 +198,17 @@ describe("заглавието идва след отговора (#210)", () =>
     expect(load).toHaveBeenCalledTimes(3);
   });
 
-  it("стар разговор без заглавие не кара списъка да се пита пак", async () => {
-    const load = vi.fn(async () => [conversation(null, null, { preview: "Старо" })]);
-    render(<Titles load={load} />);
-    await waitFor(() => expect(screen.getByTestId("titles").textContent).toBe("Старо"));
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(load).toHaveBeenCalledTimes(1);
+  it("пита пак само за току-що писан разговор без заглавие", () => {
+    const now = new Date(2026, 11, 4, 12, 0);
+    const at = (seconds: number) => new Date(now.getTime() - seconds * 1000).toISOString();
+    expect(awaitsTitle([conversation(null, null, { updatedAt: at(5) })], now.getTime())).toBe(true);
+    // Стар разговор без заглавие (например от migration) не чака заглавие.
+    expect(awaitsTitle([conversation(null, null, { updatedAt: at(600) })], now.getTime())).toBe(
+      false,
+    );
+    expect(awaitsTitle([conversation(null, "Готово", { updatedAt: at(5) })], now.getTime())).toBe(
+      false,
+    );
   });
 });
 
