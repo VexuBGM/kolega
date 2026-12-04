@@ -333,6 +333,22 @@ describe("разговори", () => {
     expect(all.filter((item) => item.chat === coachId)).toHaveLength(2);
   });
 
+  it("след „Нов разговор“ проверката за готов документ не вижда съобщенията от стария", async () => {
+    const { app } = appWith({ kolega: ["Здрасти!"] });
+    await open(app, MAIN);
+    await send(app, `${MAIN}/messages`, "Старо");
+    const oldId = (await open(app, MAIN)).conversation?.id as number;
+    await startNew(app, MAIN);
+
+    const processing = async (query = "") =>
+      (await (await app.request(`/api/documents/processing${query}`)).json()) as {
+        lastMessageId: number | null;
+      };
+    // Иначе чатът мисли, че е дошло ново съобщение, и се зарежда наново, докато пишеш.
+    expect((await processing()).lastMessageId).toBeNull();
+    expect((await processing(`?razgovor=${oldId}`)).lastMessageId).not.toBeNull();
+  });
+
   it("чужд или непознат разговор: 404", async () => {
     const { app } = appWith({});
     const chat = `${MAIN}/kolegi/${coachId}`;

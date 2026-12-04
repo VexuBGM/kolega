@@ -16,7 +16,13 @@ import { and, desc, eq, isNotNull, isNull, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { openBuild } from "../builder/builder.ts";
 import { runAgent } from "../chat/agent.ts";
-import { addMessage, ensureConversation, findConversation, listMessages } from "../chat/store.ts";
+import {
+  addMessage,
+  currentConversation,
+  ensureConversation,
+  findConversation,
+  listMessages,
+} from "../chat/store.ts";
 import type { Db } from "../db/client.ts";
 import { chatMessages, documents } from "../db/schema.ts";
 import { t } from "../i18n/bg.ts";
@@ -452,6 +458,7 @@ export function createDocumentService(deps: DocumentDeps) {
       chat: string | null = null,
       conversation?: number,
     ): Promise<DocumentsProcessingResponse> {
+      const shown = conversation ?? (await currentConversation(db, ownerId, chat))?.id ?? -1;
       const rows = await db
         .select({ id: documents.id })
         .from(documents)
@@ -469,8 +476,8 @@ export function createDocumentService(deps: DocumentDeps) {
           and(
             eq(chatMessages.ownerId, ownerId),
             chat === null ? isNull(chatMessages.chatModuleId) : eq(chatMessages.chatModuleId, chat),
-            // Отвореният разговор (#210). Без него: всички разговори на чата.
-            conversation === undefined ? undefined : eq(chatMessages.conversationId, conversation),
+            // Отвореният разговор (#210), а без него текущият. Съобщение в друг разговор не е новина тук.
+            eq(chatMessages.conversationId, shown),
           ),
         )
         .orderBy(desc(chatMessages.id))
