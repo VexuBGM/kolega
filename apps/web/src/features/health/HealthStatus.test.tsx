@@ -1,5 +1,5 @@
 import type { HealthResponse } from "@kolega/shared";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { fetchHealth } from "@/lib/api";
 import { HealthStatus } from "./HealthStatus";
@@ -30,6 +30,25 @@ describe("HealthStatus", () => {
     render(<HealthStatus load={() => Promise.reject(new Error("няма връзка"))} />);
     expect((await screen.findByTestId("status-server")).textContent).toBe("Сървърът не отговаря");
     expect(screen.queryByTestId("status-database")).toBeNull();
+  });
+
+  it("щом мрежата се върне, проверява пак и сменя „не отговаря“ с „отговаря“ (#146)", async () => {
+    let calls = 0;
+    const load = async (): Promise<HealthResponse> => {
+      calls += 1;
+      if (calls === 1) {
+        throw new Error("мрежата още не е готова");
+      }
+      return { server: "ok", database: "ok" };
+    };
+    render(<HealthStatus load={load} />);
+    expect((await screen.findByTestId("status-server")).textContent).toBe("Сървърът не отговаря");
+
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await screen.findByText("Сървърът отговаря");
+    expect(calls).toBe(2);
   });
 
   it("докато чака, казва, че проверява", () => {

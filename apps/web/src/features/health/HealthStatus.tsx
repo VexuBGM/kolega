@@ -5,6 +5,8 @@ import { t } from "@/i18n/bg";
 import { fetchHealth } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
+const RETRY_MS = 3000;
+
 type State =
   | { kind: "checking" }
   | { kind: "unreachable" }
@@ -28,12 +30,26 @@ export function HealthStatus({ load = fetchHealth }: { load?: () => Promise<Heal
 
   useEffect(() => {
     let current = true;
-    load().then(
-      (health) => current && setState({ kind: "answered", health }),
-      () => current && setState({ kind: "unreachable" }),
-    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      clearTimeout(timer);
+      load().then(
+        (health) => current && setState({ kind: "answered", health }),
+        () => {
+          if (current) {
+            setState({ kind: "unreachable" });
+            // Мрежата често се връща по-късно от събитието „online“: пробва пак.
+            timer = setTimeout(check, RETRY_MS);
+          }
+        },
+      );
+    };
+    check();
+    window.addEventListener("online", check);
     return () => {
       current = false;
+      clearTimeout(timer);
+      window.removeEventListener("online", check);
     };
   }, [load]);
 

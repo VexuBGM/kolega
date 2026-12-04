@@ -13,3 +13,9 @@ export const timeouts = {
 
 /** Спира мрежата и маха ключовете във всеки тест. */
 export const setupFiles = [fileURLToPath(new URL("./tests/setup/isolation.ts", import.meta.url))];
+
+/** Към изолацията: по-дълго чакане на екрана в тестовете с jsdom. */
+export const domSetupFiles = [
+  ...setupFiles,
+  fileURLToPath(new URL("./tests/setup/dom.ts", import.meta.url)),
+];
