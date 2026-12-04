@@ -73,6 +73,14 @@ describe("pnpm dev", () => {
   });
 });
 
+// Собствено време в тест: поле за време, таймер на теста, смяна на настройките или число като
+// последен аргумент на теста (например 500 след функцията). Число от поне минута е позволено.
+const OWN_TIMEOUT = /\btimeout\s*:|setTimeout\(|\.setConfig\(/;
+const NUMBER_LAST = /(?:\b(?:it|test|describe)(?:\.\w+)*\([^\n]*|^\s*\})\s*,\s*([\d_]+)\s*\)/gm;
+const hasOwnTimeout = (source: string) =>
+  OWN_TIMEOUT.test(source) ||
+  [...source.matchAll(NUMBER_LAST)].some((m) => Number((m[1] ?? "").replaceAll("_", "")) < 60_000);
+
 describe("времена за изчакване (поука от #49)", () => {
   const minute = 60_000;
 
@@ -86,15 +94,31 @@ describe("времена за изчакване (поука от #49)", () => {
     }
   });
 
+  it("пазачът познава собствено време, включително число накрая", () => {
+    // Примерите са сглобени, за да не хване пазачът този файл.
+    const sample = (...parts: string[]) => parts.join("");
+    expect(hasOwnTimeout(sample('it("x", async () => {}, ', "500);"))).toBe(true);
+    expect(hasOwnTimeout(sample('it("x", () => {\n  work();\n', "}, 1_", "000);"))).toBe(true);
+    expect(hasOwnTimeout(sample("it.skip(", '"x", fn, ', "500)"))).toBe(true);
+    expect(hasOwnTimeout(sample("{ time", "out: 500 }"))).toBe(true);
+    expect(hasOwnTimeout(sample("setTime", "out(fn, 5)"))).toBe(true);
+    expect(hasOwnTimeout(sample("vi.setConf", "ig({})"))).toBe(true);
+    expect(hasOwnTimeout(sample('it("x", () => {}, ', "60_000);"))).toBe(false);
+    expect(hasOwnTimeout("expect(x).toBe(5);")).toBe(false);
+    expect(hasOwnTimeout('it("x", () => {});')).toBe(false);
+  });
+
   it("никой тест не си слага собствено по-кратко време", () => {
     const tests = [
       ...sourceFiles("apps"),
       ...sourceFiles("packages"),
       ...sourceFiles("e2e"),
+      ...sourceFiles("tests"),
     ].filter((path) => /\.(test|spec)\.tsx?$/.test(path));
     expect(tests.length).toBeGreaterThan(0);
+    expect(tests).toContain(join("tests", "repo.test.ts"));
     for (const path of tests) {
-      expect(read(path), path).not.toMatch(/\btimeout\s*:|setTimeout\(|\.setConfig\(/);
+      expect(hasOwnTimeout(read(path)), path).toBe(false);
     }
   });
 
