@@ -4,8 +4,8 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
-  useEffect,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -230,7 +230,9 @@ export function Screen(props: {
             >
               <Avatar name={line.who} />
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-muted-foreground text-xs">{line.who}</span>
+                <span className="block font-semibold text-muted-foreground text-xs">
+                  {line.who}
+                </span>
                 <span className="block truncate">{line.text}</span>
               </span>
               <span aria-hidden="true" className="shrink-0 font-semibold text-primary-text text-sm">

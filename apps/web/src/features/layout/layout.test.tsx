@@ -186,7 +186,10 @@ describe("Screen: панелът отпред, чатът закачен (#72)",
     render(
       <Screen
         colleague={trainer}
-        api={{ ...quietApi, load: async () => [message("assistant", "Лимитът е 400 лв.", finance)] }}
+        api={{
+          ...quietApi,
+          load: async () => [message("assistant", "Лимитът е 400 лв.", finance)],
+        }}
         loadColleagues={async () => modules}
       >
         {() => null}
