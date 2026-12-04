@@ -74,3 +74,22 @@ describe("отделният чат на колегата", () => {
     expect(screen.getByRole("complementary", { name: t.layout.menu })).toBeTruthy();
   });
 });
+
+describe("чат на колега, когото го няма (#178)", () => {
+  it("казва ясно, че такъв колега няма, и не показва чата", async () => {
+    const api: ChatApi = {
+      load: async () => [],
+      send: async () => {},
+      retry: async () => {},
+      startNew: async () => {},
+    };
+    render(<ColleagueChatScreen moduleId="няма" load={async () => undefined} api={api} />);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: t.colleagues.missing }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: t.colleagues.chatTitle(t.colleagues.title) }),
+    ).toBeNull();
+    expect(screen.queryByRole("textbox", { name: t.chat.inputLabel })).toBeNull();
+  });
+});

@@ -235,7 +235,8 @@ test("чат с KOLEGA през истинското приложение", asyn
     await page.reload();
     await expect(coachMemory()).toContainText("Още нищо не помни.");
 
-    await page.getByRole("link", { name: "Към чата" }).click();
+    // Менюто остава отворено на лаптоп (помни се), затова линкът е на място.
+    await page.getByRole("link", { name: "KOLEGA", exact: true }).click();
     await expect(messages(page)).toHaveCount(14);
   });
 });

@@ -62,7 +62,7 @@ export function ColleagueSettings({
 
   return (
     <>
-      <h3 className="font-semibold text-lg">{t.settings.colleagues}</h3>
+      <h2 className="font-semibold text-lg">{t.settings.colleagues}</h2>
       <p className="text-muted-foreground">{t.settings.colleaguesIntro}</p>
       {failure && (
         <p role="alert" className="text-destructive">

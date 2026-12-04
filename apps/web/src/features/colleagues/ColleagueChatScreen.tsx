@@ -30,6 +30,7 @@ export function ColleagueChatScreen(props: {
 }) {
   const { moduleId, load = fetchModule } = props;
   const [name, setName] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
   const api = useMemo(() => props.api ?? colleagueChatApi(moduleId), [props.api, moduleId]);
   // Документ, прикачен тук, е на този колега, а съобщенията за него са в този чат.
   const documents = useMemo(() => createDocumentsApi(undefined, { chat: moduleId }), [moduleId]);
@@ -38,7 +39,12 @@ export function ColleagueChatScreen(props: {
   useEffect(() => {
     let current = true;
     load(moduleId).then(
-      (module) => current && setName(module?.name ?? null),
+      (module) => {
+        if (current) {
+          setName(module?.name ?? null);
+          setMissing(!module);
+        }
+      },
       () => {},
     );
     return () => {
@@ -47,6 +53,7 @@ export function ColleagueChatScreen(props: {
   }, [moduleId, load]);
 
   const title = name ?? t.colleagues.title;
+  const heading = missing ? t.colleagues.missing : t.colleagues.chatTitle(title);
   return (
     <MenuShell currentChat={moduleId} load={props.loadColleagues}>
       {(menu) => (
@@ -56,23 +63,31 @@ export function ColleagueChatScreen(props: {
             {menu.button}
             {name && <Avatar name={name} />}
             <div className="min-w-0 flex-1">
-              <h1 className="truncate font-semibold leading-tight">
-                {t.colleagues.chatTitle(title)}
-              </h1>
-              <p className="truncate text-muted-foreground text-xs">
-                {t.colleagues.chatIntro(title)}
-              </p>
+              <h1 className="truncate font-semibold leading-tight">{heading}</h1>
+              {!missing && (
+                <p className="truncate text-muted-foreground text-xs">
+                  {t.colleagues.chatIntro(title)}
+                </p>
+              )}
             </div>
-            {newChat.button}
+            {!missing && newChat.button}
           </header>
-          {newChat.failure}
-          <Chat
-            key={newChat.chatKey}
-            api={api}
-            title={t.colleagues.chatTitle(title)}
-            documents={documents}
-            onBusyChange={newChat.onBusyChange}
-          />
+          {missing ? (
+            <p role="status" className="p-4 text-muted-foreground">
+              {t.colleagues.missingHint}
+            </p>
+          ) : (
+            <>
+              {newChat.failure}
+              <Chat
+                key={newChat.chatKey}
+                api={api}
+                title={heading}
+                documents={documents}
+                onBusyChange={newChat.onBusyChange}
+              />
+            </>
+          )}
         </main>
       )}
     </MenuShell>

@@ -39,7 +39,7 @@ export function HealthStatus({ load = fetchHealth }: { load?: () => Promise<Heal
 
   return (
     <Card className="w-full max-w-sm">
-      <CardTitle>{t.health.title}</CardTitle>
+      <CardTitle as="h2">{t.health.title}</CardTitle>
       <div>
         {state.kind === "checking" && (
           <p role="status" className="text-muted-foreground">
