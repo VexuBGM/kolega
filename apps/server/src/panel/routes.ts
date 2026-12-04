@@ -13,8 +13,8 @@ import { LOCAL_OWNER } from "../db/owner.ts";
 import { SpecError } from "../modules/spec.ts";
 import { loadModuleSpec } from "../modules/store.ts";
 import { cspOf, type PanelBuilder } from "./build.ts";
-import { findModule, listModules, type OpenedPanel, openPanel, setPanelSource } from "./store.ts";
 import { createPanelLimiter, type PanelLimiter } from "./limits.ts";
+import { findModule, listModules, type OpenedPanel, openPanel, setPanelSource } from "./store.ts";
 import { callPanelTool } from "./tools.ts";
 
 const loadRequest = z.strictObject({

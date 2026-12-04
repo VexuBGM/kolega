@@ -26,6 +26,7 @@ vi.mock("./change.ts", async (original) => {
   const actual = await original<typeof import("./change.ts")>();
   return { ...actual, dropRemovedFields: vi.fn(actual.dropRemovedFields) };
 });
+
 import { FINISH_TOOL, PANEL_TOOL, UPDATE_TOOL } from "./names.ts";
 
 /**
