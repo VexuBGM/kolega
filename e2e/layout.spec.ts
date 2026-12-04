@@ -139,6 +139,26 @@ test.describe("390 px", () => {
     expect(await scrollTop()).toBe(scrolled);
   });
 
+  test("„Назад“ затваря отворения чат и остава на екрана на колегата (#199)", async ({ page }) => {
+    await openTrainer(page);
+    const url = page.url();
+
+    await bar(page).click();
+    await expect(chatInput(page)).toBeVisible();
+    await page.goBack();
+    await expect(chatInput(page)).toBeHidden();
+    await expect(page).toHaveURL(url);
+    await expect(page.getByTestId("panel-frame")).toBeVisible();
+
+    // Затварянето с бутона не оставя излишна стъпка: следващото „Назад“ излиза от екрана.
+    await bar(page).click();
+    await page.getByRole("button", { name: "Затвори чата" }).click();
+    await expect(chatInput(page)).toBeHidden();
+    await expect(page).toHaveURL(url);
+    await page.goBack();
+    await expect(page).not.toHaveURL(url);
+  });
+
   test("в заглавната лента на колегата няма бутон „Чат“", async ({ page }) => {
     await openTrainer(page);
     await expectNoTopChatButton(page);

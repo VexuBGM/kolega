@@ -4,6 +4,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -21,7 +22,7 @@ import { fetchModules } from "@/lib/modules-api";
 import { cn } from "@/lib/utils";
 import { followHandoff, watchLast } from "./chat-links";
 import { CHAT_WIDTH, clampChatWidth, readChatWidth, saveChatWidth } from "./chat-width";
-import { type MenuControls, MenuShell } from "./Menu";
+import { isWide, type MenuControls, MenuShell } from "./Menu";
 
 export { SETTINGS_PATH, SettingsLink } from "./Menu";
 
@@ -42,6 +43,14 @@ function openedFromHandoff(): boolean {
   const rest = params.toString();
   window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
   return true;
+}
+
+/** Знак в историята: тази стъпка е „чатът е отворен“ (#199). */
+const CHAT_STATE = "kolegaChat";
+
+/** Чатът е лист само под `lg`. Където няма matchMedia, не пипаме историята. */
+function isSheet(): boolean {
+  return typeof window.matchMedia === "function" && !isWide();
 }
 
 function authorOf(message: ChatMessage): string {
@@ -82,6 +91,7 @@ export function Screen(props: {
   const [loaded, setLoaded] = useState(false);
   const [width, setWidth] = useState(readChatWidth);
   const dock = useRef<HTMLElement>(null);
+  const pushed = useRef(false);
   const drag = useRef<{ x: number; width: number } | null>(null);
 
   const current = colleague?.id;
@@ -100,14 +110,33 @@ export function Screen(props: {
 
   const newChat = useNewChat(linkedApi);
 
+  // Отвореният лист е стъпка в историята: „Назад“ го затваря и остава на екрана (#199).
+  const closeChat = useCallback(() => {
+    if (pushed.current) {
+      window.history.back();
+    } else {
+      setOpen(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => {
+      const isOpen = window.history.state?.[CHAT_STATE] === true;
+      pushed.current = isOpen;
+      setOpen(isOpen);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   useEffect(() => {
     if (!open) {
       return;
     }
-    const onKey = (event: globalThis.KeyboardEvent) => event.key === "Escape" && setOpen(false);
+    const onKey = (event: globalThis.KeyboardEvent) => event.key === "Escape" && closeChat();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, closeChat]);
 
   useEffect(() => {
     if (open && focusWanted) {
@@ -116,8 +145,16 @@ export function Screen(props: {
     }
   }, [open, focusWanted]);
 
-  function openChat() {
+  function showChat() {
+    if (!open && !pushed.current && isSheet()) {
+      window.history.pushState({ ...window.history.state, [CHAT_STATE]: true }, "");
+      pushed.current = true;
+    }
     setOpen(true);
+  }
+
+  function openChat() {
+    showChat();
     setFocusWanted(true);
   }
 
@@ -177,7 +214,7 @@ export function Screen(props: {
               type="button"
               aria-label={t.layout.openChat}
               aria-expanded={open}
-              onClick={() => setOpen(true)}
+              onClick={showChat}
               className="m-3 flex shrink-0 items-center gap-3 rounded-lg border bg-card px-4 py-3 text-left shadow-sm lg:hidden"
             >
               <Avatar name={name} />
@@ -195,7 +232,7 @@ export function Screen(props: {
               // biome-ignore lint/a11y/useKeyWithClickEvents: затварянето е и с бутон, и с Escape
               <div
                 data-testid="chat-scrim"
-                onClick={() => setOpen(false)}
+                onClick={closeChat}
                 className="fixed inset-0 z-20 bg-foreground/40 lg:hidden"
               />
             )}
@@ -241,7 +278,7 @@ export function Screen(props: {
                 <button
                   type="button"
                   aria-label={t.layout.closeChat}
-                  onClick={() => setOpen(false)}
+                  onClick={closeChat}
                   className="grid size-control shrink-0 place-items-center rounded-full font-semibold text-lg hover:bg-muted lg:hidden"
                 >
                   ✕
