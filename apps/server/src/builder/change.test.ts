@@ -5,7 +5,7 @@ import type {
   PanelToolResponse,
 } from "@kolega/shared";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../app.ts";
 import { openDataEntry } from "../data/entry.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
@@ -20,7 +20,12 @@ import { currentSpec, loadModuleSpec, sampleSpecMarkdown } from "../modules/stor
 import { addVersion } from "../modules/versions.ts";
 import type { PanelBuilder } from "../panel/build.ts";
 import { openBuild } from "./builder.ts";
-import { CHANGE_TOOL, REVERT_TOOL } from "./change.ts";
+import { CHANGE_TOOL, dropRemovedFields, REVERT_TOOL } from "./change.ts";
+
+vi.mock("./change.ts", async (original) => {
+  const actual = await original<typeof import("./change.ts")>();
+  return { ...actual, dropRemovedFields: vi.fn(actual.dropRemovedFields) };
+});
 import { FINISH_TOOL, PANEL_TOOL, UPDATE_TOOL } from "./names.ts";
 
 /**
@@ -333,6 +338,40 @@ describe("промяна и отмяна на готов колега", () => {
     const history = await entry.history(after[0]?.id as string);
     expect(history.at(-1)?.before?.fields).toHaveProperty("пулс");
     expect(history.at(-1)?.after?.fields).not.toHaveProperty("пулс");
+  });
+
+  it("провал при махането на полетата връща и новата версия: няма версия 2, а записите още имат полето (#167)", async () => {
+    await addTrainings(3, true);
+    const { app } = appWith({
+      colleague: [call(CHANGE_TOOL, { request: "Махни пулса.", summary: "Маха пулса" })],
+      builder: [
+        "Да махна ли пулса от всички тренировки?",
+        call(UPDATE_TOOL, { recordTypes: [trainingType(false)] }),
+        call(FINISH_TOOL),
+      ],
+      codegen: [fenced(NO_PULSE_PANEL)],
+    });
+    await app.request("/api/chat");
+    await send(app, "Треньор, махни пулса");
+    await send(app, "да");
+
+    // Махането минава докрай и чак тогава се проваля.
+    const real = vi.mocked(dropRemovedFields).getMockImplementation();
+    vi.mocked(dropRemovedFields).mockImplementationOnce(async (...args) => {
+      await real?.(...args);
+      throw new Error("провал по средата");
+    });
+    const response = await app.request("/api/chat/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: t.builder.accept }),
+    });
+    await response.text();
+
+    expect((await currentSpec(database.db, scope()))?.version).toBe(1);
+    expect(await database.db.select().from(moduleVersions)).toHaveLength(1);
+    const rows = await database.db.select({ fields: records.fields }).from(records);
+    expect(rows.filter((row) => "пулс" in row.fields)).toHaveLength(3);
   });
 
   it("ново задължително поле не може да се добави към тип запис със стари записи", async () => {
