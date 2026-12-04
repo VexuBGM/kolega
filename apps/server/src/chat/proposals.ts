@@ -3,7 +3,7 @@ import { and, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { openDataEntry } from "../data/entry.ts";
 import type { Db } from "../db/client.ts";
-import { modules, proposals } from "../db/schema.ts";
+import { chatMessages, modules, proposals } from "../db/schema.ts";
 import { t } from "../i18n/bg.ts";
 import type { CatalogueEntry } from "../modules/store.ts";
 import type { AgentTool } from "./agent.ts";
@@ -187,6 +187,49 @@ export async function proposalNews(db: Db, scope: Scope) {
         );
     },
   };
+}
+
+/**
+ * „Нов разговор“ (#181): чакащите предложения от стария разговор в чата минават в новия.
+ * За всяко старо съобщение с чакащи предложения има ново кратко съобщение и картите се
+ * закачат за него. Решените предложения остават в стария разговор. В главния чат
+ * съобщението е от KOLEGA: иначе на следващото съобщение би отговорил предложилият колега.
+ */
+export async function carryPendingProposals(db: Db, ownerId: string, chat: string | null) {
+  const rows = await db
+    .select({ id: proposals.id, messageId: proposals.messageId, moduleId: chatMessages.moduleId })
+    .from(proposals)
+    .innerJoin(chatMessages, eq(chatMessages.id, proposals.messageId))
+    .where(
+      and(
+        eq(proposals.ownerId, ownerId),
+        eq(proposals.status, "pending"),
+        chat === null ? isNull(chatMessages.chatModuleId) : eq(chatMessages.chatModuleId, chat),
+      ),
+    )
+    .orderBy(proposals.id);
+  const byMessage = Map.groupBy(rows, (row) => row.messageId as number);
+  for (const group of byMessage.values()) {
+    const [message] = await db
+      .insert(chatMessages)
+      .values({
+        ownerId,
+        role: "assistant",
+        text: t.proposal.stillPending(group.length),
+        moduleId: chat === null ? null : (group[0]?.moduleId ?? null),
+        chatModuleId: chat,
+      })
+      .returning({ id: chatMessages.id });
+    await db
+      .update(proposals)
+      .set({ messageId: (message as { id: number }).id })
+      .where(
+        inArray(
+          proposals.id,
+          group.map((row) => row.id),
+        ),
+      );
+  }
 }
 
 export class ProposalError extends Error {
