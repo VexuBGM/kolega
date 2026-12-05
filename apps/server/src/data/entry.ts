@@ -411,12 +411,22 @@ function createDataEntry(
           throw notFound();
         }
         const fields = { ...row.fields };
+        const knownFields = new Set(types.get(row.type)?.fields.map((field) => field.name));
+        const unknown: FieldIssue[] = [];
         for (const [name, value] of Object.entries(patch.fields ?? {})) {
           if (value === null) {
+            // `null` за непознато поле, което записът и няма, е грешка като всяко друго непознато
+            // поле (#86). Остатък от махнато поле още може да се изчисти.
+            if (!knownFields.has(name) && !Object.hasOwn(row.fields, name)) {
+              unknown.push({ field: name, message: `Типът „${row.type}“ няма такова поле.` });
+            }
             delete fields[name];
           } else {
             fields[name] = value;
           }
+        }
+        if (unknown.length > 0) {
+          throw new DataError("invalid_record", "Записът не е приет.", unknown);
         }
         const after = { fields, goalId: patch.goalId === undefined ? row.goalId : patch.goalId };
         await check(tx, row.type, after);

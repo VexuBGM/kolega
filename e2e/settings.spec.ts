@@ -115,16 +115,21 @@ test("отварям чата на колегата по адреса му: съ
   const moduleId = await createColleague(request, name);
   const text = `Само за теб ${randomUUID().slice(0, 8)}`;
 
-  // Входът към отделния чат е в менюто, под името на колегата (#172).
+  // Входът към отделния чат е в менюто, под името на колегата (#172): разгъва се със стрелката (#210).
   await page.goto("/");
   await page.getByRole("button", { name: "Отвори менюто" }).click();
+  await page
+    .getByRole("navigation", { name: "Колеги" })
+    .getByRole("button", { name: `Разговори с ${name}`, exact: true })
+    .click();
   await colleagueLink(page, `Чат с ${name}`).click();
-  await expect(page).toHaveURL(`/kolegi/${encodeURIComponent(moduleId)}/chat`);
-  await expect(page.getByRole("heading", { name: `Чат с ${name}` })).toBeVisible();
+  // Чатът е на екрана на колегата и е неговият (#212).
+  await expect(page).toHaveURL(`/kolegi/${encodeURIComponent(moduleId)}`);
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 
   await page.getByRole("textbox", { name: "Съобщение" }).fill(text);
   await page.getByRole("button", { name: "Изпрати" }).click();
-  const shown = page.getByTestId("chat-message");
+  const shown = page.getByTestId("chat-dock").getByTestId("chat-message");
   await expect(shown).toHaveCount(2);
   await expect(shown.last()).toHaveAttribute("data-role", "assistant");
   await expect(shown.last()).toContainText(name);
@@ -135,3 +140,30 @@ test("отварям чата на колегата по адреса му: съ
   await page.reload();
   await expect(shown.first()).toContainText(text);
 });
+
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+]) {
+  test(`настройките имат менюто вляво като другите екрани (${size.width} px)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto("/nastroiki");
+    await expect(page.getByRole("heading", { level: 1, name: "Настройки" })).toBeVisible();
+    // Горната лента с линк назад я няма.
+    await expect(page.getByRole("link", { name: "Към чата" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Отвори менюто" }).click();
+    const menu = page.getByRole("complementary", { name: "Меню" });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("link", { name: "Настройки" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    // Менюто на телефон излиза с кратка анимация.
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `e2e/screenshots/179-nastroiki-${size.width}.png` });
+
+    await menu.getByRole("link", { name: "KOLEGA", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+  });
+}

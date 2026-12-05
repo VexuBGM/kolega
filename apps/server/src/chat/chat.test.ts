@@ -10,6 +10,8 @@ import { DEFAULT_MODELS } from "../models/config.ts";
 import { createFakeProvider, type FakeAnswer, type FakeCall } from "../models/fake.ts";
 import { createModelLayer } from "../models/layer.ts";
 import { DEFAULT_VOICE, VOICE_SETTING } from "./kolega.ts";
+import { addMessage } from "./store.ts";
+import { titlesIdle } from "./titles.ts";
 
 const EXAMPLES = ["Треньор", "Финанси", "Организатор"];
 
@@ -22,6 +24,8 @@ describe("чат с KOLEGA", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
   });
 
@@ -184,9 +188,7 @@ describe("чат с KOLEGA", () => {
 
     it("чужди редове не се виждат в разговора", async () => {
       const { app } = appWith([]);
-      await database.db
-        .insert(chatMessages)
-        .values({ ownerId: "друг", role: "user", text: "чуждо съобщение" });
+      await addMessage(database.db, "друг", "user", "чуждо съобщение");
 
       const messages = await history(app);
 

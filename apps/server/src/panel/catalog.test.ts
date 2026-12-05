@@ -41,6 +41,14 @@ function sections(catalog: string): Map<string, string> {
 }
 
 describe("описанието на каталога за строителя", () => {
+  it("казва на строителя за вградения тип goal, за да чете целите", async () => {
+    const catalog = await panelCatalog();
+    expect(catalog).toContain('useRecords({ type: "goal"');
+    for (const field of ["name", "status", "deadline", "target"]) {
+      expect(catalog).toContain(field);
+    }
+  });
+
   it("има раздел за всеки блок и само за тях", async () => {
     const catalog = await panelCatalog();
     const exported = await exportedBlocks();

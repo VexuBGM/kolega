@@ -2,6 +2,7 @@ import { type ChatStreamEvent, MODEL_ROLES } from "@kolega/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { type AgentTool, runAgent, ToolCallError } from "../chat/agent.ts";
+import { titlesIdle } from "../chat/titles.ts";
 import { loadConfig } from "../config.ts";
 import { type RunningServer, startServer } from "../server.ts";
 import { type FakeOpenAiReply, type FakeOpenAiServer, startFakeOpenAi } from "./fake-openai.ts";
@@ -13,6 +14,8 @@ import { createModelLayer, defaultProviders } from "./layer.ts";
 const closers: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
+  // Заглавията на разговорите се правят на заден план: сървърите се спират след тях.
+  await titlesIdle();
   for (const close of closers.splice(0).reverse()) {
     await close();
   }

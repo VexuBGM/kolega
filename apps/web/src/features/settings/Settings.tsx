@@ -79,7 +79,7 @@ export function MemorySettings({ api = memoryApi }: { api?: MemoryApi }) {
 
   return (
     <>
-      <h3 className="font-semibold text-lg">{t.settings.memory}</h3>
+      <h2 className="font-semibold text-lg">{t.settings.memory}</h2>
       <p className="text-muted-foreground">{t.settings.memoryIntro}</p>
       {memory === null && failure !== "load" && (
         <p role="status" className="text-muted-foreground">
@@ -129,7 +129,7 @@ export function Settings(props: {
       aria-label={t.settings.title}
       className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-4 overflow-y-auto px-4 py-4"
     >
-      <h2 className="font-display font-semibold text-xl">{t.settings.title}</h2>
+      <h1 className="font-display font-semibold text-xl">{t.settings.title}</h1>
       <ModelSettings api={props.models} />
       <ColleagueSettings
         api={props.colleagues}

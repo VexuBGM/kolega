@@ -1,5 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { t } from "../i18n/bg.ts";
+import { fakeTitle } from "./fake.ts";
 
 /** Извикване на tool във формата на OpenAI. Аргументите са обект или суров текст (и невалиден JSON). */
 export type FakeOpenAiToolCall = {
@@ -59,6 +61,15 @@ function toolCallsOf(reply: Exclude<FakeOpenAiReply, string>) {
   }));
 }
 
+/** Ако заявката иска заглавие на разговор (#210), готовото заглавие. Иначе `null`. */
+function titleOf(body: FakeOpenAiBody): string | null {
+  const [system, user] = body.messages;
+  if (system?.role !== "system" || system.content !== t.conversation.titleInstructions) {
+    return null;
+  }
+  return fakeTitle(typeof user?.content === "string" ? user.content : "");
+}
+
 /**
  * Фалшив OpenAI-съвместим сървър за тестовете: слуша на тази машина и говори като
  * LM Studio, Ollama, vLLM или llama.cpp. Знае `GET /v1/models` и `POST /v1/chat/completions`
@@ -90,12 +101,26 @@ export async function startFakeOpenAi(options: {
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
     const body = raw ? (JSON.parse(raw) as FakeOpenAiBody) : undefined;
     const authorization = request.headers.authorization;
-    requests.push({ method: request.method ?? "", path, authorization, body });
-
     const json = (status: number, value: unknown) => {
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(value));
     };
+    // Заглавието на разговор (#210) е готово и не влиза в опашката и в заявките.
+    const title = body ? titleOf(body) : null;
+    if (title !== null && !body?.stream) {
+      return json(200, {
+        id: "chatcmpl-fake",
+        created: 0,
+        model: body?.model,
+        object: "chat.completion",
+        choices: [
+          { index: 0, message: { role: "assistant", content: title }, finish_reason: "stop" },
+        ],
+        usage,
+      });
+    }
+    requests.push({ method: request.method ?? "", path, authorization, body });
+
     const fail = (status: number, message: string) => json(status, { error: { message } });
 
     if (options.apiKey && authorization !== `Bearer ${options.apiKey}`) {

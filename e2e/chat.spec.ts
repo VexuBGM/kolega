@@ -152,9 +152,8 @@ test("чат с KOLEGA през истинското приложение", asyn
     await input(page).fill("Треньор");
     await input(page).press("Enter");
 
-    // Предаване: чатът с KOLEGA води при колегата и разговорът продължава в неговия чат (#72).
-    await expect(page).toHaveURL(/\/kolegi\/[^/?]+$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Треньор" })).toBeVisible();
+    // Предаване: колегата отговаря в чата с KOLEGA, а екранът остава началният (#212).
+    await expect(page).toHaveURL("/");
     await expect(messages(page)).toHaveCount(7);
     await expect(messages(page).last()).not.toHaveAttribute("data-streaming");
     await expect(messages(page).last()).toHaveAttribute("data-author", "Треньор");
@@ -235,7 +234,8 @@ test("чат с KOLEGA през истинското приложение", asyn
     await page.reload();
     await expect(coachMemory()).toContainText("Още нищо не помни.");
 
-    await page.getByRole("link", { name: "Към чата" }).click();
+    // Менюто остава отворено на лаптоп (помни се), затова линкът е на място.
+    await page.getByRole("link", { name: "KOLEGA", exact: true }).click();
     await expect(messages(page)).toHaveCount(14);
   });
 });

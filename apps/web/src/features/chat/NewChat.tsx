@@ -23,7 +23,7 @@ function NewChatIcon() {
  * „Нов разговор“ (#180) за един чат. Бутонът стои в заглавието на чата, а самият чат
  * се зарежда наново с `chatKey`. Докато чатът чака отговор, бутонът не работи.
  */
-export function useNewChat(api: ChatApi) {
+export function useNewChat(api: ChatApi, onStarted?: () => void) {
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -34,6 +34,7 @@ export function useNewChat(api: ChatApi) {
     setFailed(false);
     try {
       await api.startNew();
+      onStarted?.();
       setRound((value) => value + 1);
     } catch {
       setFailed(true);

@@ -4,6 +4,8 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { HANDOFF_TOOL } from "../chat/colleagues.ts";
+import { addMessage } from "../chat/store.ts";
+import { titlesIdle } from "../chat/titles.ts";
 import { openDataEntry } from "../data/entry.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
@@ -68,6 +70,8 @@ describe("кошче за колеги", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
   });
 
@@ -89,10 +93,10 @@ describe("кошче за колеги", () => {
       specMarkdown: sampleSpecMarkdown(),
     });
     await database.db.update(modules).set({ currentVersion: 2 }).where(eq(modules.id, coachId));
-    await database.db.insert(chatMessages).values([
-      { ownerId: LOCAL_OWNER, role: "assistant", text: "Записах.", moduleId: coachId },
-      { ownerId: LOCAL_OWNER, role: "user", text: "Колко бягах?", chatModuleId: coachId },
-    ]);
+    await addMessage(database.db, LOCAL_OWNER, "assistant", "Записах.", {
+      colleague: { id: coachId, name: "" },
+    });
+    await addMessage(database.db, LOCAL_OWNER, "user", "Колко бягах?", { chat: coachId });
     return { workoutId: workout.id };
   }
 
@@ -221,10 +225,10 @@ describe("кошче за колеги", () => {
       specMarkdown: FINANCES,
     });
     await database.db.update(modules).set({ currentVersion: 2 }).where(eq(modules.id, moduleId));
-    await database.db.insert(chatMessages).values([
-      { ownerId: LOCAL_OWNER, role: "assistant", text: "Записах 12 лв.", moduleId },
-      { ownerId: LOCAL_OWNER, role: "user", text: "Колко похарчих?", chatModuleId: moduleId },
-    ]);
+    await addMessage(database.db, LOCAL_OWNER, "assistant", "Записах 12 лв.", {
+      colleague: { id: moduleId, name: "" },
+    });
+    await addMessage(database.db, LOCAL_OWNER, "user", "Колко похарчих?", { chat: moduleId });
     return { moduleId, expenseId: expense.id };
   }
 
@@ -234,9 +238,7 @@ describe("кошче за колеги", () => {
     const finances = await fillFinances();
     // Общата памет на KOLEGA и съобщенията на потребителя в главния чат остават.
     await addFact(database.db, { ownerId: LOCAL_OWNER, moduleId: null }, "Казва се Мария.");
-    await database.db
-      .insert(chatMessages)
-      .values({ ownerId: LOCAL_OWNER, role: "user", text: "Ей" });
+    await addMessage(database.db, LOCAL_OWNER, "user", "Ей");
     // Предложения от и към Треньора (#66) се трият с него.
     const proposal = (from: string, to: string) => ({
       ownerId: LOCAL_OWNER,

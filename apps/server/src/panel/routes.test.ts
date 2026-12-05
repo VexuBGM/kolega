@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { ModuleDetails, ModuleSummary, ModulesResponse } from "@kolega/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
+import { titlesIdle } from "../chat/titles.ts";
 import { loadConfig } from "../config.ts";
 import { openDataEntry } from "../data/entry.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
@@ -51,6 +52,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+  await titlesIdle();
   await database.close();
 });
 

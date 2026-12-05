@@ -82,7 +82,7 @@ function input() {
 async function write(text: string) {
   await screen.findAllByTestId("chat-message");
   fireEvent.change(input(), { target: { value: text } });
-  fireEvent.click(screen.getByRole("button", { name: t.chat.send }));
+  fireEvent.click(screen.getByRole("button", { name: t.composer.send }));
 }
 
 describe("Chat", () => {
@@ -149,9 +149,9 @@ describe("Chat", () => {
 
     fireEvent.change(input(), { target: { value: "Второ" } });
     fireEvent.keyDown(input(), { key: "Enter" });
-    expect((screen.getByRole("button", { name: t.chat.send }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect(
+      (screen.getByRole("button", { name: t.composer.send }) as HTMLButtonElement).disabled,
+    ).toBe(true);
 
     expect(streams).toHaveLength(1);
     // Написаното не се губи: чака в полето.

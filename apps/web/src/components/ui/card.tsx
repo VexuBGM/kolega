@@ -14,9 +14,14 @@ export function Card({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-export function CardTitle({ className, ...props }: ComponentProps<"h3">) {
+/** Заглавие на карта. По подразбиране е h3; под h1 без h2 между тях се дава `as="h2"`. */
+export function CardTitle({
+  className,
+  as: Heading = "h3",
+  ...props
+}: ComponentProps<"h3"> & { as?: "h2" | "h3" }) {
   return (
-    <h3
+    <Heading
       data-slot="card-title"
       className={cn("font-semibold text-muted-foreground text-sm", className)}
       {...props}

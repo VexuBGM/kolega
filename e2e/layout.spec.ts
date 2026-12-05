@@ -77,6 +77,21 @@ const openMenu = (page: Page) => page.getByRole("button", { name: "Отвори 
 const closeMenu = (page: Page) => page.getByRole("button", { name: "Затвори менюто" });
 const menuLink = (page: Page, name: string) => menu(page).getByRole("link", { name, exact: true });
 
+/**
+ * Чатът на колегата от менюто (#210, #212): стрелката разгъва разговорите му, а първият ред
+ * (последният разговор или „Чат с …“, докато няма разговори) води на екрана му с неговия чат.
+ */
+async function colleagueChatLink(page: Page, name: string) {
+  const toggle = menu(page).getByRole("button", { name: `Разговори с ${name}`, exact: true });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+  }
+  return menu(page)
+    .getByRole("list", { name: `Разговори с ${name}`, exact: true })
+    .getByRole("link")
+    .first();
+}
+
 test.describe("390 px", () => {
   test.use({ viewport: phone });
 
@@ -139,6 +154,26 @@ test.describe("390 px", () => {
     expect(await scrollTop()).toBe(scrolled);
   });
 
+  test("„Назад“ затваря отворения чат и остава на екрана на колегата (#199)", async ({ page }) => {
+    await openTrainer(page);
+    const url = page.url();
+
+    await bar(page).click();
+    await expect(chatInput(page)).toBeVisible();
+    await page.goBack();
+    await expect(chatInput(page)).toBeHidden();
+    await expect(page).toHaveURL(url);
+    await expect(page.getByTestId("panel-frame")).toBeVisible();
+
+    // Затварянето с бутона не оставя излишна стъпка: следващото „Назад“ излиза от екрана.
+    await bar(page).click();
+    await page.getByRole("button", { name: "Затвори чата" }).click();
+    await expect(chatInput(page)).toBeHidden();
+    await expect(page).toHaveURL(url);
+    await page.goBack();
+    await expect(page).not.toHaveURL(url);
+  });
+
   test("в заглавната лента на колегата няма бутон „Чат“", async ({ page }) => {
     await openTrainer(page);
     await expectNoTopChatButton(page);
@@ -169,9 +204,14 @@ test.describe("390 px", () => {
     await expect(menu(page)).toBeHidden();
 
     await openMenu(page).click();
-    await menuLink(page, "Чат с Треньор").click();
-    await expect(page).toHaveURL(/\/kolegi\/[^/]+\/chat$/);
-    await expect(page.getByRole("heading", { name: "Чат с Треньор" })).toBeVisible();
+    await (await colleagueChatLink(page, "Треньор")).click();
+    await expect(page).toHaveURL(/\/kolegi\/[^/?]+(\?razgovor=\d+)?$/);
+    // Чатът на екрана е на Треньора (#212).
+    await expect(page.getByTestId("chat-dock").getByText("Треньор").first()).toBeAttached();
+    // Отвореният чат на телефон е лист: затваря се, преди да се отвори менюто.
+    if ((await page.getByTestId("chat-dock").getAttribute("data-open")) === "true") {
+      await page.keyboard.press("Escape");
+    }
 
     await openMenu(page).click();
     await menuLink(page, "KOLEGA").click();
@@ -272,9 +312,14 @@ test.describe("1280 px", () => {
     await expect(page.getByTestId("panel-frame")).toBeVisible();
     await expect(menu(page)).toBeVisible();
 
-    await menuLink(page, "Чат с Треньор").click();
-    await expect(page.getByRole("heading", { name: "Чат с Треньор" })).toBeVisible();
-    await expect(menuLink(page, "Чат с Треньор")).toHaveAttribute("aria-current", "page");
+    await (await colleagueChatLink(page, "Треньор")).click();
+    await expect(page).toHaveURL(/\/kolegi\/[^/?]+(\?razgovor=\d+)?$/);
+    await expect(page.getByTestId("chat-dock")).toContainText("Треньор");
+    // Отвореният разговор е отбелязан. Без разговори редът „Чат с Треньор“ не е разговор.
+    const current = await colleagueChatLink(page, "Треньор");
+    if ((await current.textContent()) !== "Чат с Треньор") {
+      await expect(current).toHaveAttribute("aria-current", "true");
+    }
     await menuLink(page, "KOLEGA").click();
     await expect(page).toHaveURL("/");
 

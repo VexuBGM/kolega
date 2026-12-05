@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { FINISH_TOOL } from "../builder/names.ts";
+import { titlesIdle } from "../chat/titles.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
 import { LOCAL_OWNER } from "../db/owner.ts";
 import { builds, documentChunks } from "../db/schema.ts";
@@ -109,6 +110,8 @@ describe("търсене в големи документи", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
     await rm(dir, { recursive: true, force: true });
   });
@@ -295,6 +298,21 @@ describe("търсене в големи документи", () => {
     expect(
       await searchDocuments(database.db, fakeEmbedder, { ...scope, ownerId: "друг" }, "интервали"),
     ).toEqual([]);
+  });
+
+  it("част с друг owner_id не се намира, дори документът ѝ да е на собственика (#165)", async () => {
+    const { app, documents } = appWith({
+      "plan.pdf": ["Седмица трета: интервали 6 по 400 метра."],
+    });
+    await upload(app, "plan.pdf", coachId);
+    await documents.idle();
+    const scope = { ownerId: LOCAL_OWNER, moduleId: coachId };
+    expect((await searchDocuments(database.db, fakeEmbedder, scope, "интервали")).length).toBe(1);
+
+    await database.db.update(documentChunks).set({ ownerId: "друг" });
+
+    expect(await searchDocuments(database.db, fakeEmbedder, scope, "интервали")).toEqual([]);
+    expect(await searchDocuments(database.db, null, scope, "интервали")).toEqual([]);
   });
 
   it("изтрит документ изчезва веднага от резултатите и се връща с него", async () => {

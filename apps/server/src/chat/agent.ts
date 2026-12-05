@@ -80,7 +80,8 @@ function failed(message: string): ToolOutput {
  * - Всяко извикване се проверява със Zod. Невалидни аргументи, непознат tool и грешка
  *   в самия tool се връщат на модела като резултат, за да се поправи в следващата стъпка.
  * - Tool с `final` приключва хода след успешно изпълнение, без ново извикване на модела.
- * - Ако моделът сгреши извикването повече от два пъти подред, спира с `ToolCallError`.
+ * - Ако моделът сгреши всички извиквания в стъпка повече от два пъти подред, спира с `ToolCallError`.
+ * - На последната стъпка моделът не може да вика tools и отговаря с каквото има.
  * - Грешка от модела излиза като грешка от функцията.
  */
 export async function runAgent(options: {
@@ -121,10 +122,13 @@ export async function runAgent(options: {
   /** Колко стъпки подред са имали сгрешено извикване и какво е било последното. */
   let badSteps = 0;
   let lastProblem = "";
+  /** Колко извиквания в текущата стъпка не са стигнали до tool. */
+  let rejectedCalls = 0;
 
   /** Извикване, което не стига до tool-а: връща се на модела, за да го поправи. */
   function rejected(message: string): ToolOutput {
     lastProblem = message;
+    rejectedCalls += 1;
     return failed(message);
   }
 
@@ -165,12 +169,15 @@ export async function runAgent(options: {
       instructions: options.instructions,
       messages,
       tools: declared,
-      toolChoice: "auto",
+      // На последната позволена стъпка моделът отговаря с каквото има, без нови tools (#175).
+      // Tools остават обявени, защото историята вече има извиквания.
+      toolChoice: step === maxSteps && maxSteps > 1 ? "none" : "auto",
       // Грешките се хвърлят долу; без това AI SDK ги печата и сам.
       onError: () => {},
     });
 
     lastProblem = "";
+    rejectedCalls = 0;
     const said: AssistantPart[] = [];
     const answered: ToolResultPart[] = [];
     let stepText = "";
@@ -211,7 +218,8 @@ export async function runAgent(options: {
     if (answered.length === 0) {
       return { text, steps: step, usage };
     }
-    if (lastProblem === "") {
+    // Стъпка, в която поне едно извикване е стигнало до tool, не е сгрешена (#114).
+    if (rejectedCalls < answered.length) {
       badSteps = 0;
     } else {
       badSteps += 1;

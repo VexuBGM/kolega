@@ -5,7 +5,7 @@ import type {
   PanelToolResponse,
 } from "@kolega/shared";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../app.ts";
 import { openDataEntry } from "../data/entry.ts";
 import { type Database, migrateDatabase, openDatabase } from "../db/client.ts";
@@ -20,7 +20,14 @@ import { currentSpec, loadModuleSpec, sampleSpecMarkdown } from "../modules/stor
 import { addVersion } from "../modules/versions.ts";
 import type { PanelBuilder } from "../panel/build.ts";
 import { openBuild } from "./builder.ts";
-import { CHANGE_TOOL, REVERT_TOOL } from "./change.ts";
+import { CHANGE_TOOL, dropRemovedFields, REVERT_TOOL } from "./change.ts";
+
+vi.mock("./change.ts", async (original) => {
+  const actual = await original<typeof import("./change.ts")>();
+  return { ...actual, dropRemovedFields: vi.fn(actual.dropRemovedFields) };
+});
+
+import { titlesIdle } from "../chat/titles.ts";
 import { FINISH_TOOL, PANEL_TOOL, UPDATE_TOOL } from "./names.ts";
 
 /**
@@ -82,6 +89,8 @@ describe("промяна и отмяна на готов колега", () => {
   });
 
   afterEach(async () => {
+    // Заглавията на разговорите се правят на заден план: базата се затваря след тях.
+    await titlesIdle();
     await database.close();
   });
 
@@ -130,8 +139,8 @@ describe("промяна и отмяна на готов колега", () => {
 
   type App = ReturnType<typeof appWith>["app"];
 
-  async function send(app: App, text: string): Promise<ChatMessage> {
-    const response = await app.request("/api/chat/messages", {
+  async function send(app: App, text: string, chat = "/api/chat"): Promise<ChatMessage> {
+    const response = await app.request(`${chat}/messages`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text }),
@@ -335,6 +344,40 @@ describe("промяна и отмяна на готов колега", () => {
     expect(history.at(-1)?.after?.fields).not.toHaveProperty("пулс");
   });
 
+  it("провал при махането на полетата връща и новата версия: няма версия 2, а записите още имат полето (#167)", async () => {
+    await addTrainings(3, true);
+    const { app } = appWith({
+      colleague: [call(CHANGE_TOOL, { request: "Махни пулса.", summary: "Маха пулса" })],
+      builder: [
+        "Да махна ли пулса от всички тренировки?",
+        call(UPDATE_TOOL, { recordTypes: [trainingType(false)] }),
+        call(FINISH_TOOL),
+      ],
+      codegen: [fenced(NO_PULSE_PANEL)],
+    });
+    await app.request("/api/chat");
+    await send(app, "Треньор, махни пулса");
+    await send(app, "да");
+
+    // Махането минава докрай и чак тогава се проваля.
+    const real = vi.mocked(dropRemovedFields).getMockImplementation();
+    vi.mocked(dropRemovedFields).mockImplementationOnce(async (...args) => {
+      await real?.(...args);
+      throw new Error("провал по средата");
+    });
+    const response = await app.request("/api/chat/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: t.builder.accept }),
+    });
+    await response.text();
+
+    expect((await currentSpec(database.db, scope()))?.version).toBe(1);
+    expect(await database.db.select().from(moduleVersions)).toHaveLength(1);
+    const rows = await database.db.select({ fields: records.fields }).from(records);
+    expect(rows.filter((row) => "пулс" in row.fields)).toHaveLength(3);
+  });
+
   it("ново задължително поле не може да се добави към тип запис със стари записи", async () => {
     await addTrainings(2, false);
     const problem = t.builder.change.requiredOnOld("тренировка", "сърце");
@@ -469,5 +512,45 @@ describe("промяна и отмяна на готов колега", () => {
     expect((await versions(app)).map((version) => version.version)).toEqual([1]);
     const states = await database.db.select({ state: builds.state }).from(builds);
     expect(states.map((row) => row.state)).toEqual(["cancelled"]);
+  });
+
+  it("промяна, поискана в чата на колегата, минава през строителя и остава в този чат (#212)", async () => {
+    const { app, calls } = appWith(waterAnswers());
+    const chat = `/api/chat/kolegi/${moduleId}`;
+
+    const question = await send(app, "Добави проследяване на водата", chat);
+    expect(question.colleague?.name).toBe(t.builder.name);
+    expect(question.text).toBe(QUESTION);
+    expect(JSON.stringify(calls.builder[0]?.options.prompt)).toContain(
+      t.builder.change.requestMessage("Треньор", "Добави проследяване на водата."),
+    );
+    // Строенето е на чата на колегата: главният чат не го вижда и не го продължава.
+    expect((await openBuild(database.db, LOCAL_OWNER, moduleId))?.moduleId).toBe(moduleId);
+    expect(await openBuild(database.db, LOCAL_OWNER)).toBeUndefined();
+
+    await send(app, "2 литра", chat);
+    const done = await send(app, t.builder.accept, chat);
+    expect(done.text).toContain("Треньор");
+    expect((await versions(app)).map((version) => version.version)).toEqual([2, 1]);
+
+    // Целият разговор е под колегата, а при KOLEGA няма нищо.
+    const listed = await app.request("/api/chat/razgovori");
+    const { conversations } = (await listed.json()) as { conversations: { chat: string | null }[] };
+    expect(conversations.map((item) => item.chat)).toEqual([moduleId]);
+    const history = (await (await app.request(chat)).json()) as { messages: ChatMessage[] };
+    expect(history.messages.map((message) => message.text)).toContain("2 литра");
+  });
+
+  it("строене за колегата, започнато в главния чат, не влиза в неговия чат (#212)", async () => {
+    await database.db.insert(builds).values({
+      ownerId: LOCAL_OWNER,
+      request: "Добави вода.",
+      state: "open",
+      spec: {},
+      moduleId,
+      baseVersion: 1,
+    });
+    expect((await openBuild(database.db, LOCAL_OWNER))?.moduleId).toBe(moduleId);
+    expect(await openBuild(database.db, LOCAL_OWNER, moduleId)).toBeUndefined();
   });
 });

@@ -36,7 +36,13 @@ import {
 } from "./colleagues.ts";
 import { kolegaInstructions, loadVoice } from "./kolega.ts";
 import { createProposals, proposalNews } from "./proposals.ts";
-import { addMessage, listBuildMessages, listMessages, type ReplyDetails } from "./store.ts";
+import {
+  addMessage,
+  ensureConversation,
+  listBuildMessages,
+  listMessages,
+  type ReplyDetails,
+} from "./store.ts";
 
 export type TurnDeps = {
   db: Db;
@@ -98,15 +104,21 @@ export async function runTurn(
      * Записите и паметта са общи с главния чат, съобщенията са отделни.
      */
     chat?: string;
+    /**
+     * Разговорът, в който се отговаря (#210). Моделът вижда само неговите съобщения.
+     * Без него е текущият разговор на чата.
+     */
+    conversation?: number;
   } = {},
 ): Promise<TurnResult> {
   const emit = options.emit ?? (async () => {});
   const chat = options.chat ?? null;
+  const conversation = options.conversation ?? (await ensureConversation(deps.db, ownerId, chat));
   const [current, catalogue, build, models] = await Promise.all([
-    listMessages(deps.db, ownerId, chat),
+    listMessages(deps.db, ownerId, chat, conversation),
     listCatalogue(deps.db, ownerId),
-    // Строенето е само в главния чат, не в отделния чат на колега.
-    chat === null ? openBuild(deps.db, ownerId) : undefined,
+    // Всеки чат продължава само своето строене (#212): в чата на колега това е промяна на него.
+    openBuild(deps.db, ownerId, chat),
     // Изборът от настройките важи от следващия ход.
     modelsOf(deps.db, deps.models, ownerId),
   ]);
@@ -124,6 +136,7 @@ export async function runTurn(
     catalogue,
     emit,
     onUsage: options.onUsage,
+    chat,
   };
   const history = withoutBuilds(all);
   const saved: ChatMessage[] = [];
@@ -157,7 +170,11 @@ export async function runTurn(
   }
 
   async function save(text: string, details: ReplyDetails) {
-    const message = await addMessage(deps.db, ownerId, "assistant", text, { ...details, chat });
+    const message = await addMessage(deps.db, ownerId, "assistant", text, {
+      ...details,
+      chat,
+      conversation,
+    });
     saved.push(message);
     return message;
   }
@@ -284,8 +301,8 @@ export async function runTurn(
           askInstructions(chain, active) +
           proposals.instructions(active) +
           news.instructions +
-          // Промяната и отмяната минават през строителя, а той е само в главния чат (#64).
-          (chat === null ? t.builder.change.forColleague.join("\n") : ""),
+          // Промяната и отмяната минават през строителя (#64), и от чата на колегата (#212).
+          t.builder.change.forColleague.join("\n"),
         documents.text,
       ),
       tools: {
@@ -295,7 +312,7 @@ export async function runTurn(
         ...proposals.tools(active),
         ...(canReturn ? { [RETURN_TOOL]: returnTool() } : {}),
         ...memory.tools,
-        ...(chat === null ? changeTools() : {}),
+        ...changeTools(),
       },
     });
     // Съдбата на предложенията се казва само веднъж.
